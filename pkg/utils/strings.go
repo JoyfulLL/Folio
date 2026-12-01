@@ -6,11 +6,13 @@ import (
 	"crypto/md5"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
 	"strings"
 	"unicode"
 
+	"golang.org/x/crypto/argon2"
 	"golang.org/x/crypto/pbkdf2"
 
 	"github.com/mayswind/ezbookkeeping/pkg/errs"
@@ -23,6 +25,17 @@ const (
 	availableCharactersLength                = len(availableCharacters)
 	availableNumberAndLettersLength          = len(availableNumberAndLetters)
 	availableNumberAndLowercaseLettersLength = len(availableNumberAndLowercaseLetters)
+
+	passwordHashSize         = 44
+	legacyPasswordHashSize   = 48
+	legacyPasswordIterations = 10000
+	argon2TimeIterations     = 2
+	argon2MemoryKiB          = 19 * 1024
+	argon2Threads            = 1
+
+	// passwordHashPrefix starts with '$', which cannot appear in the legacy
+	// base64 alphabet, so no legacy hash can ever be mistaken for this format.
+	passwordHashPrefix = "$FOL2"
 )
 
 // SubString returns part of the source string according to start index and length
@@ -231,9 +244,37 @@ func AESGCMDecrypt(key []byte, ciphertext []byte) ([]byte, error) {
 	return plainText, nil
 }
 
-// EncodePassword returns a encoded password
+// EncodePassword returns a password hashed with Argon2id and prefixed with a version marker
 func EncodePassword(password string, salt string) string {
-	encodedPassword := pbkdf2.Key([]byte(password), []byte(salt), 10000, 48, sha256.New) // 256^48 = 64^64
+	derivedPassword := argon2.IDKey([]byte(password), []byte(salt), argon2TimeIterations, argon2MemoryKiB, argon2Threads, passwordHashSize)
+	return passwordHashPrefix + base64.RawStdEncoding.EncodeToString(derivedPassword)
+}
+
+// VerifyPassword returns whether the given password matches the encoded password,
+// accepting both the current Argon2id format and the legacy PBKDF2 format
+func VerifyPassword(password string, salt string, encodedPassword string) bool {
+	if strings.HasPrefix(encodedPassword, passwordHashPrefix) {
+		decodedPassword, err := base64.RawStdEncoding.DecodeString(strings.TrimPrefix(encodedPassword, passwordHashPrefix))
+
+		if err != nil || len(decodedPassword) != passwordHashSize {
+			return false
+		}
+
+		derivedPassword := argon2.IDKey([]byte(password), []byte(salt), argon2TimeIterations, argon2MemoryKiB, argon2Threads, passwordHashSize)
+		return subtle.ConstantTimeCompare(derivedPassword, decodedPassword) == 1
+	}
+
+	return subtle.ConstantTimeCompare([]byte(encodedPassword), []byte(encodeLegacyPassword(password, salt))) == 1
+}
+
+// IsLegacyPasswordHash returns whether the encoded password needs to be rehashed
+func IsLegacyPasswordHash(encodedPassword string) bool {
+	return !strings.HasPrefix(encodedPassword, passwordHashPrefix)
+}
+
+// encodeLegacyPassword returns a password hashed with the deprecated PBKDF2 parameters
+func encodeLegacyPassword(password string, salt string) string {
+	encodedPassword := pbkdf2.Key([]byte(password), []byte(salt), legacyPasswordIterations, legacyPasswordHashSize, sha256.New) // 256^48 = 64^64
 	return strings.TrimRight(base64.StdEncoding.EncodeToString(encodedPassword), "=")
 }
 

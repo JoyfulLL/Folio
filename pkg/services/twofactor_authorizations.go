@@ -168,10 +168,28 @@ func (s *TwoFactorAuthorizationService) UseUserTwoFactorRecoveryCode(c core.Cont
 		return errs.ErrUserIdInvalid
 	}
 
-	recoveryCode = utils.EncodePassword(recoveryCode, salt)
+	var existedRecoveryCodes []*models.TwoFactorRecoveryCode
+	err := s.UserDB().NewSession(c).Cols("uid", "recovery_code").Where("uid=? AND used=?", uid, false).Find(&existedRecoveryCodes)
+
+	if err != nil {
+		return err
+	}
+
+	matchedRecoveryCode := ""
+
+	for _, existedRecoveryCode := range existedRecoveryCodes {
+		if utils.VerifyPassword(recoveryCode, salt, existedRecoveryCode.RecoveryCode) {
+			matchedRecoveryCode = existedRecoveryCode.RecoveryCode
+			break
+		}
+	}
+
+	if matchedRecoveryCode == "" {
+		return errs.ErrTwoFactorRecoveryCodeNotExist
+	}
 
 	return s.UserDB().DoTransaction(c, func(sess datastore.DatabaseSession) error {
-		updatedRows, err := sess.Cols("used", "used_unix_time").Where("uid=? AND recovery_code=? AND used=?", uid, recoveryCode, false).Update(&models.TwoFactorRecoveryCode{Used: true, UsedUnixTime: time.Now().Unix()})
+		updatedRows, err := sess.Cols("used", "used_unix_time").Where("uid=? AND recovery_code=? AND used=?", uid, matchedRecoveryCode, false).Update(&models.TwoFactorRecoveryCode{Used: true, UsedUnixTime: time.Now().Unix()})
 
 		if err != nil {
 			return err
