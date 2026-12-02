@@ -213,6 +213,17 @@
         color: rgb(var(--v-theme-primary));
     }
 
+    .asset-summary-widget__metric--link {
+        color: inherit;
+        text-decoration: none;
+        cursor: pointer;
+        border-radius: var(--ebk-radius-md);
+
+        &:hover {
+            background-color: rgba(var(--v-theme-on-surface), 0.04);
+        }
+    }
+
     @media (max-width: 839px) {
         .asset-summary-widget__metrics {
             grid-template-columns: minmax(0, 1fr);

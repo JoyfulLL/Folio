@@ -9,13 +9,15 @@
                         <v-skeleton-loader class="skeleton-no-margin mt-1 mb-2" type="text" :loading="true"></v-skeleton-loader>
                     </span>
                 </div>
-                <span class="text-body-medium">{{ tt('Total liabilities') }}</span>
-                <div class="text-body-large text-expense text-truncate mt-1 mb-2">
-                    <span v-if="!loading || allAccountCount > 0">{{ totalLiabilities }}</span>
-                    <span v-else-if="loading && allAccountCount <= 0">
-                        <v-skeleton-loader class="skeleton-no-margin mt-1 mb-1" type="text" :loading="true"></v-skeleton-loader>
-                    </span>
-                </div>
+                <router-link class="account-summary-link" to="/account/liabilities">
+                    <span class="text-body-medium">{{ tt('Total liabilities') }}</span>
+                    <div class="text-body-large text-expense text-truncate mt-1 mb-2">
+                        <span v-if="!loading || allAccountCount > 0">{{ totalLiabilities }}</span>
+                        <span v-else-if="loading && allAccountCount <= 0">
+                            <v-skeleton-loader class="skeleton-no-margin mt-1 mb-1" type="text" :loading="true"></v-skeleton-loader>
+                        </span>
+                    </div>
+                </router-link>
                 <span class="text-body-medium">{{ tt('Total assets') }}</span>
                 <div class="text-body-large mt-1">
                     <span v-if="!loading || allAccountCount > 0">{{ totalAssets }}</span>
@@ -426,6 +428,10 @@ type MoveAllTransactionsDialogType = InstanceType<typeof MoveAllTransactionsDial
 type ClearAllTransactionsDialogType = InstanceType<typeof ClearAllTransactionsDialog>;
 type ReshapeAccountsDialogType = InstanceType<typeof ReshapeAccountsDialog>;
 
+const props = defineProps<{
+    initCategoryType?: string;
+}>();
+
 const { lgAndUp } = useDisplay();
 
 const { tt, getAllDateRanges, getCurrencyName, joinMultiText } = useI18n();
@@ -464,7 +470,19 @@ const moveAllTransactionsDialog = useTemplateRef<MoveAllTransactionsDialogType>(
 const clearAllTransactionsDialog = useTemplateRef<ClearAllTransactionsDialogType>('clearAllTransactionsDialog');
 const reshapeAccountsDialog = useTemplateRef<ReshapeAccountsDialogType>('reshapeAccountsDialog');
 
-const activeAccountCategoryType = ref<number>(defaultAccountCategory.value.type);
+function getInitialAccountCategoryType(): number {
+    if (typeof props.initCategoryType === 'string') {
+        const categoryType = parseInt(props.initCategoryType, 10);
+
+        if (Number.isInteger(categoryType) && AccountCategory.valueOf(categoryType)) {
+            return categoryType;
+        }
+    }
+
+    return defaultAccountCategory.value.type;
+}
+
+const activeAccountCategoryType = ref<number>(getInitialAccountCategoryType());
 const activeTab = ref<string>('accountPage');
 const activeSubAccount = ref<Record<string, string>>({});
 const accountToShowReconciliationStatement = ref<Account | null>(null);
