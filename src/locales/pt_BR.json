@@ -2108,6 +2108,7 @@
     "Certificate of Deposit": "Certificado de Depósito",
     "Balance": "Saldo",
     "Outstanding Balance": "Saldo em Aberto",
+    "Outstanding Debt": "Dívida pendente",
     "Available Credit": "Crédito disponível",
     "Unable to retrieve account list": "Não foi possível recuperar a lista de contas",
     "Account list is up to date": "A lista de contas está atualizada",

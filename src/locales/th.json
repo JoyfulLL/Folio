@@ -2108,6 +2108,7 @@
     "Certificate of Deposit": "ใบรับฝากเงิน",
     "Balance": "ยอดคงเหลือ",
     "Outstanding Balance": "ยอดค้างชำระ",
+    "Outstanding Debt": "หนี้คงค้าง",
     "Available Credit": "เครดิตที่ใช้ได้",
     "Unable to retrieve account list": "ไม่สามารถดึงรายการบัญชีได้",
     "Account list is up to date": "รายการบัญชีเป็นปัจจุบัน",

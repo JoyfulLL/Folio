@@ -2108,6 +2108,7 @@
     "Certificate of Deposit": "定期存款",
     "Balance": "余额",
     "Outstanding Balance": "未清余额",
+    "Outstanding Debt": "未清欠款",
     "Available Credit": "可用额度",
     "Unable to retrieve account list": "无法获取账户列表",
     "Account list is up to date": "账户列表已是最新",

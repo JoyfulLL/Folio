@@ -2108,6 +2108,7 @@
     "Certificate of Deposit": "預金証書",
     "Balance": "残高",
     "Outstanding Balance": "未清算残高",
+    "Outstanding Debt": "未返済額",
     "Available Credit": "利用可能額",
     "Unable to retrieve account list": "口座リストを取得できません",
     "Account list is up to date": "口座リストは最新です",

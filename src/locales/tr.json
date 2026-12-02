@@ -2108,6 +2108,7 @@
     "Certificate of Deposit": "Vadeli Mevduat",
     "Balance": "Bakiye",
     "Outstanding Balance": "Kalan Borç Bakiyesi",
+    "Outstanding Debt": "Ödenmemiş borç",
     "Available Credit": "Kullanılabilir kredi",
     "Unable to retrieve account list": "Hesap listesi alınamadı",
     "Account list is up to date": "Hesap listesi güncel",
