@@ -61,15 +61,9 @@
                             <v-tooltip activator="parent">{{ tt('Duplicate') }}</v-tooltip>
                         </v-btn>
                         <v-spacer />
-                        <v-switch class="bidirectional-switch ms-2" color="secondary"
-                                  :disabled="loading || disabled || !!editingQuery || !element.conditions || element.conditions.length < 1"
-                                  :label="tt('Expression')"
-                                  v-model="showExpression[element.id]"
-                                  @click="showExpression[element.id] = !showExpression[element.id]">
-                            <template #prepend>
-                                <span>{{ tt('Editor') }}</span>
-                            </template>
-                        </v-switch>
+                        <toggle-button class="ms-2" :false-name="tt('Editor')" :true-name="tt('Expression')"
+                                       :disabled="loading || disabled || !!editingQuery || !element.conditions || element.conditions.length < 1"
+                                       v-model="showExpression[element.id]" />
                         <v-btn class="ms-2" density="compact" color="default" variant="text"
                                :aria-label="tt('Remove Query')" :disabled="loading || disabled || !!editingQuery || queries.length < 1 || (queries.length === 1 && (!element.conditions || element.conditions.length < 1))" :icon="true"
                                @click="removeQuery(element, index)">
