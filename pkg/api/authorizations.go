@@ -115,6 +115,12 @@ func (a *AuthorizationsApi) AuthorizeHandler(c *core.WebContext) (any, *errs.Err
 		})
 	}
 
+	err = a.users.UpgradeLegacyPassword(c, user, credential.Password)
+
+	if err != nil {
+		log.Warnf(c, "[authorizations.AuthorizeHandler] failed to upgrade password hash for user \"uid:%d\", because %s", user.Uid, err.Error())
+	}
+
 	err = a.users.UpdateUserLastLoginTime(c, user.Uid)
 
 	if err != nil {

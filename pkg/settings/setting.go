@@ -1,7 +1,9 @@
 package settings
 
 import (
+	"crypto/rand"
 	"fmt"
+	"math/big"
 	"net"
 	"os"
 	"path/filepath"
@@ -21,8 +23,8 @@ const (
 	folioConfigItemValueEnvNamePrefix    = "FOLIO"
 	folioConfigItemFilePathEnvNamePrefix = "FOLIOCFP"
 	defaultConfigPath                    = "/conf/folio.ini"
-	defaultRootUrl                     = "%(protocol)s://%(domain)s:%(http_port)s/"
-	defaultStaticRootPath              = "public"
+	defaultRootUrl                       = "%(protocol)s://%(domain)s:%(http_port)s/"
+	defaultStaticRootPath                = "public"
 )
 
 // SystemMode represents running mode of system
@@ -193,7 +195,9 @@ const (
 	defaultInMemoryDuplicateCheckerCleanupInterval uint32 = 60  // 1 minutes
 	defaultDuplicateSubmissionsInterval            uint32 = 300 // 5 minutes
 
-	defaultSecretKey                          string = "folio"
+	defaultSecretKeyLength                           = 32
+	defaultSecretKeyFileName                  string = "secret.key"
+	secretKeyCharacters                       string = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 	defaultTrustedProxyIPs                    string = "10.0.0.0/8,169.254.0.0/16,127.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
 	defaultTokenExpiredTime                   uint32 = 2592000 // 30 days
 	defaultTokenMinRefreshInterval            uint32 = 86400   // 1 day
@@ -430,6 +434,8 @@ type Config struct {
 	// Secret
 	SecretKeyNoSet                             bool
 	SecretKey                                  string
+	SecretKeyGenerated                         bool
+	SecretKeyFilePath                          string
 	TrustedProxyIPs                            []*net.IPNet
 	TrustedProxyTextualIPs                     []string
 	TokenExpiredTime                           uint32
@@ -1144,11 +1150,131 @@ func loadDailyReportConfiguration(config *Config, configFile *ini.File, sectionN
 	return nil
 }
 
+// resolveSecretKey uses an explicitly configured key when present. Otherwise it
+// loads or creates a persistent key file, so an unset key never falls back to a
+// well-known default.
+func resolveSecretKey(config *Config, configFile *ini.File, sectionName string) error {
+	configuredKey := strings.TrimSpace(getConfigItemStringValue(configFile, sectionName, "secret_key"))
+	config.SecretKeyNoSet = configuredKey == ""
+
+	if !config.SecretKeyNoSet {
+		config.SecretKey = configuredKey
+		return nil
+	}
+
+	secretKeyFilePath := filepath.Join(config.WorkingPath, "data", defaultSecretKeyFileName)
+	secretKey, err := readSecretKeyFile(secretKeyFilePath)
+
+	if err != nil {
+		if !os.IsNotExist(err) {
+			return err
+		}
+
+		if err = writeGeneratedSecretKeyFile(secretKeyFilePath); err != nil {
+			return err
+		}
+
+		secretKey, err = readSecretKeyFile(secretKeyFilePath)
+
+		if err != nil {
+			return err
+		}
+	}
+
+	config.SecretKey = secretKey
+	config.SecretKeyNoSet = false
+	config.SecretKeyGenerated = true
+	config.SecretKeyFilePath = secretKeyFilePath
+
+	return nil
+}
+
+func readSecretKeyFile(path string) (string, error) {
+	content, err := os.ReadFile(path)
+
+	if err != nil {
+		return "", err
+	}
+
+	secretKey := strings.TrimSpace(string(content))
+
+	if secretKey == "" {
+		return "", fmt.Errorf("secret key file %s is empty", path)
+	}
+
+	return secretKey, nil
+}
+
+func generateSecretKey(length int) (string, error) {
+	result := make([]byte, length)
+	max := big.NewInt(int64(len(secretKeyCharacters)))
+
+	for i := 0; i < length; i++ {
+		index, err := rand.Int(rand.Reader, max)
+
+		if err != nil {
+			return "", err
+		}
+
+		result[i] = secretKeyCharacters[index.Int64()]
+	}
+
+	return string(result), nil
+}
+
+// writeGeneratedSecretKeyFile publishes a fully written file with an atomic link,
+// so a concurrent reader never sees a partially written key. An existing file is
+// left untouched and re-read by the caller, so concurrent starts share one key.
+func writeGeneratedSecretKeyFile(path string) error {
+	directory := filepath.Dir(path)
+
+	if err := os.MkdirAll(directory, 0700); err != nil {
+		return err
+	}
+
+	secretKey, err := generateSecretKey(defaultSecretKeyLength)
+
+	if err != nil {
+		return err
+	}
+
+	temporaryFile, err := os.CreateTemp(directory, ".secret-key-*")
+
+	if err != nil {
+		return err
+	}
+
+	temporaryPath := temporaryFile.Name()
+	_, writeErr := temporaryFile.WriteString(secretKey + "\n")
+	closeErr := temporaryFile.Close()
+
+	if writeErr != nil || closeErr != nil {
+		_ = os.Remove(temporaryPath)
+
+		if writeErr != nil {
+			return writeErr
+		}
+
+		return closeErr
+	}
+
+	err = os.Link(temporaryPath, path)
+	_ = os.Remove(temporaryPath)
+
+	if os.IsExist(err) {
+		return nil
+	}
+
+	return err
+}
+
 func loadSecurityConfiguration(config *Config, configFile *ini.File, sectionName string) error {
 	var err error
 
-	config.SecretKeyNoSet = !getConfigItemIsSet(configFile, sectionName, "secret_key")
-	config.SecretKey = getConfigItemStringValue(configFile, sectionName, "secret_key", defaultSecretKey)
+	if err = resolveSecretKey(config, configFile, sectionName); err != nil {
+		return err
+	}
+
 	config.TrustedProxyIPs, config.TrustedProxyTextualIPs, err = getCIDRList(configFile, sectionName, "trusted_proxy_ips", defaultTrustedProxyIPs)
 
 	if err != nil {

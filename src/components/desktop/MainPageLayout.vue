@@ -79,12 +79,12 @@
                                 </router-link>
 
                                 <router-link to="/account/list"
-                                             :aria-current="isTopNavigationActive('/account/list') ? 'page' : undefined">
+                                             :aria-current="isAccountsNavigationActive ? 'page' : undefined">
                                     <v-btn class="top-navigation-button ms-1" density="comfortable" variant="text"
                                            :aria-label="tt('Accounts')" :icon="true"
-                                           :active="isTopNavigationActive('/account/list')"
-                                           :color="isTopNavigationActive('/account/list') ? 'primary' : 'default'">
-                                        <v-icon :icon="isTopNavigationActive('/account/list') ? mdiCreditCard : mdiCreditCardOutline" size="24" />
+                                           :active="isAccountsNavigationActive"
+                                           :color="isAccountsNavigationActive ? 'primary' : 'default'">
+                                        <v-icon :icon="isAccountsNavigationActive ? mdiCreditCard : mdiCreditCardOutline" size="24" />
                                         <v-tooltip activator="parent">{{ tt('Accounts') }}</v-tooltip>
                                     </v-btn>
                                 </router-link>
@@ -282,6 +282,8 @@ const isEnableApplicationLock = computed<boolean>(() => settingsStore.appSetting
 function isTopNavigationActive(path: string): boolean {
     return route.path === path;
 }
+
+const isAccountsNavigationActive = computed<boolean>(() => isTopNavigationActive('/account/list') || isTopNavigationActive('/account/liabilities'));
 
 function lock(): void {
     rootStore.lock();

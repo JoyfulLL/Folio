@@ -31,6 +31,8 @@
 # executable label. folio-update.sh preserves it automatically; check with
 #   ls -Z /opt/folio/folio     # expect usr_t or bin_t, NOT default_t
 # Keep [security] secret_key in /opt/folio/conf/folio.ini unchanged forever.
+# If it is left empty, a generated key is stored in /opt/folio/data/secret.key;
+# back that file up together with the database.
 
 [Unit]
 Description=Folio (custom build)

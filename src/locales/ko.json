@@ -2108,6 +2108,7 @@
     "Certificate of Deposit": "예금",
     "Balance": "잔액",
     "Outstanding Balance": "미결제 잔액",
+    "Outstanding Debt": "미상환 채무",
     "Available Credit": "사용 가능한 신용",
     "Unable to retrieve account list": "계좌 목록을 가져올 수 없습니다",
     "Account list is up to date": "계좌 목록이 최신입니다",

@@ -394,7 +394,29 @@ func (s *UserService) UpdateUserPassword(c core.Context, user *models.User) erro
 		return errs.ErrPasswordIsEmpty
 	}
 
-	user.Password = utils.EncodePassword(user.Password, user.Salt)
+	return s.updateUserPasswordHash(c, user, utils.EncodePassword(user.Password, user.Salt))
+}
+
+// UpgradeLegacyPassword rehashes a legacy password hash when the user logs in
+func (s *UserService) UpgradeLegacyPassword(c core.Context, user *models.User, password string) error {
+	if !utils.IsLegacyPasswordHash(user.Password) {
+		return nil
+	}
+
+	if user.Uid <= 0 {
+		return errs.ErrUserIdInvalid
+	}
+
+	if password == "" {
+		return errs.ErrPasswordIsEmpty
+	}
+
+	return s.updateUserPasswordHash(c, user, utils.EncodePassword(password, user.Salt))
+}
+
+// updateUserPasswordHash saves an already encoded password of specified user
+func (s *UserService) updateUserPasswordHash(c core.Context, user *models.User, encodedPassword string) error {
+	user.Password = encodedPassword
 	user.UpdatedUnixTime = time.Now().Unix()
 
 	return s.UserDB().DoTransaction(c, func(sess datastore.DatabaseSession) error {
@@ -801,5 +823,5 @@ func (s *UserService) SendVerifyEmail(user *models.User, verifyEmailToken string
 
 // IsPasswordEqualsUserPassword returns whether the given password is correct
 func (s *UserService) IsPasswordEqualsUserPassword(password string, user *models.User) bool {
-	return user.Password == utils.EncodePassword(password, user.Salt)
+	return utils.VerifyPassword(password, user.Salt, user.Password)
 }

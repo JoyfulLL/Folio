@@ -59,7 +59,9 @@ func initializeSystem(c *core.CliContext) (*settings.Config, error) {
 		return nil, err
 	}
 
-	if config.SecretKeyNoSet {
+	if config.SecretKeyGenerated {
+		log.BootWarnf(c, "[initializer.initializeSystem] \"secret_key\" in config file is not set, a generated key has been saved to \"%s\", back it up together with your database", config.SecretKeyFilePath)
+	} else if config.SecretKeyNoSet {
 		log.BootWarnf(c, "[initializer.initializeSystem] \"secret_key\" in config file is not set, please change it to keep your user data safe")
 	}
 

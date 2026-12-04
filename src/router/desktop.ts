@@ -22,6 +22,7 @@ const TransactionListPage = () => import('@/views/desktop/transactions/ListPage.
 const StatisticsTransactionPage = () => import('@/views/desktop/statistics/TransactionPage.vue');
 const InsightsExplorerPage = () => import('@/views/desktop/insights/ExplorerPage.vue');
 const AccountListPage = () => import('@/views/desktop/accounts/ListPage.vue');
+const AccountLiabilitiesPage = () => import('@/views/desktop/accounts/LiabilitiesPage.vue');
 const TransactionCategoryListPage = () => import('@/views/desktop/categories/ListPage.vue');
 const TransactionTagListPage = () => import('@/views/desktop/tags/ListPage.vue');
 const TransactionTemplateListPage = () => import('@/views/desktop/templates/ListPage.vue');
@@ -157,6 +158,14 @@ const router = createRouter({
         {
             path: '/account/list',
             component: AccountListPage,
+            beforeEnter: checkLogin,
+            props: route => ({
+                initCategoryType: route.query['categoryType']
+            })
+        },
+        {
+            path: '/account/liabilities',
+            component: AccountLiabilitiesPage,
             beforeEnter: checkLogin
         },
         {

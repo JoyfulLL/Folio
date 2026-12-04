@@ -11,8 +11,11 @@
             </div>
 
             <div class="asset-summary-widget__metrics mt-5">
-                <div class="asset-summary-widget__metric" :class="{ 'asset-summary-widget__metric--primary': item.color === 'primary' }"
-                     :key="item.title" v-for="item in summaryItems">
+                <component :is="item.link ? RouterLink : 'div'"
+                           class="asset-summary-widget__metric"
+                           :class="{ 'asset-summary-widget__metric--primary': item.color === 'primary', 'asset-summary-widget__metric--link': !!item.link }"
+                           :to="item.link"
+                           :key="item.title" v-for="item in summaryItems">
                     <v-avatar rounded="lg" variant="tonal" :color="item.color" size="40">
                         <v-icon size="24" :icon="item.icon" />
                     </v-avatar>
@@ -21,7 +24,7 @@
                         <span class="overview-widget__amount text-title-large text-truncate" :class="{ 'text-primary': item.color === 'primary' }" v-if="!loading || (allAccounts && allAccounts.length)">{{ item.value }}</span>
                         <v-skeleton-loader class="skeleton-no-margin pb-2" style="margin-top: 6px" width="120px" type="text" :loading="true" v-else-if="loading && (!allAccounts || !allAccounts.length)"></v-skeleton-loader>
                     </div>
-                </div>
+                </component>
             </div>
         </v-card-text>
     </v-card>
@@ -31,6 +34,7 @@
 import OverviewWidgetHeader from './OverviewWidgetHeader.vue';
 
 import { computed } from 'vue';
+import { RouterLink } from 'vue-router';
 
 import { useI18n } from '@/locales/helpers.ts';
 import { useAssetSummaryWidgetBase } from '@/views/base/overview/AssetSummaryWidgetBase.ts';
@@ -46,6 +50,7 @@ interface SummaryItem {
     value: string;
     icon: string;
     color: string;
+    link?: string;
 }
 
 defineProps<{
@@ -75,7 +80,8 @@ const summaryItems = computed<SummaryItem[]>(() => [
         title: 'Total liabilities',
         value: totalLiabilities.value,
         icon: mdiCreditCardOutline,
-        color: 'expense'
+        color: 'expense',
+        link: '/account/liabilities'
     },
     {
         title: 'Net assets',

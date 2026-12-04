@@ -1,0 +1,474 @@
+<template>
+    <main-page-layout nav-items-class="account-category-tabs my-3">
+        <template #nav-items>
+            <div class="mx-2 mb-2">
+                <span class="text-body-medium">{{ tt('Net assets') }}</span>
+                <div class="text-body-large text-primary text-truncate mt-1 mb-2">
+                    <span v-if="!loading || allAccountCount > 0">{{ netAssets }}</span>
+                    <span v-else-if="loading && allAccountCount <= 0">
+                        <v-skeleton-loader class="skeleton-no-margin mt-1 mb-2" type="text" :loading="true"></v-skeleton-loader>
+                    </span>
+                </div>
+                <router-link class="account-summary-link" to="/account/liabilities">
+                    <span class="text-body-medium">{{ tt('Total liabilities') }}</span>
+                    <div class="text-body-large text-expense text-truncate mt-1 mb-2">
+                        <span v-if="!loading || allAccountCount > 0">{{ totalLiabilities }}</span>
+                        <span v-else-if="loading && allAccountCount <= 0">
+                            <v-skeleton-loader class="skeleton-no-margin mt-1 mb-1" type="text" :loading="true"></v-skeleton-loader>
+                        </span>
+                    </div>
+                </router-link>
+                <span class="text-body-medium">{{ tt('Total assets') }}</span>
+                <div class="text-body-large mt-1">
+                    <span v-if="!loading || allAccountCount > 0">{{ totalAssets }}</span>
+                    <span v-else-if="loading && allAccountCount <= 0">
+                        <v-skeleton-loader class="skeleton-no-margin mt-3 mb-2 pb-1" type="text" :loading="true"></v-skeleton-loader>
+                    </span>
+                </div>
+            </div>
+
+            <v-divider class="my-2" />
+
+            <li class="nav-link"
+                :key="accountCategory.type"
+                v-for="accountCategory in AccountCategory.values(customAccountCategoryOrder)"
+                v-show="!hideAccountCategoriesWithoutAccounts || (allCategorizedAccountsMap[accountCategory.type] && allCategorizedAccountsMap[accountCategory.type]!.accounts.length > 0)">
+                <router-link class="d-flex align-center"
+                             :class="{ 'disabled': loading }"
+                             :to="`/account/list?categoryType=${accountCategory.type}`">
+                    <ItemIcon icon-type="account" :icon-id="accountCategory.defaultAccountIconId" />
+                    <div class="nav-item-title d-flex flex-column text-truncate">
+                        <small class="text-truncate text-start smaller" v-if="!loading || allAccountCount > 0">{{ accountCategoryTotalBalance(accountCategory, false) }}</small>
+                        <small class="text-truncate text-start smaller mb-1" v-else-if="loading && allAccountCount <= 0">
+                            <v-skeleton-loader class="skeleton-no-margin"
+                                               width="100px" height="16" type="text" :loading="true"></v-skeleton-loader>
+                        </small>
+                        <span class="text-body-medium text-truncate text-start">{{ tt(accountCategory.name) }}</span>
+                    </div>
+                </router-link>
+            </li>
+        </template>
+
+        <template #content>
+            <v-card min-height="780">
+                <template #title>
+                    <div class="title-and-toolbar d-flex align-center">
+                        <span>{{ tt('Total liabilities') }}</span>
+                        <v-spacer/>
+                        <v-btn density="compact" color="default" variant="text" class="ms-2"
+                               :aria-label="showAccountBalance ? tt('Hide Account Balance') : tt('Show Account Balance')"
+                               :icon="true" :disabled="loading"
+                               @click="showAccountBalance = !showAccountBalance">
+                            <v-icon :icon="showAccountBalance ? mdiEyeOffOutline : mdiEyeOutline" size="20" />
+                            <v-tooltip activator="parent">{{ showAccountBalance ? tt('Hide Account Balance') : tt('Show Account Balance') }}</v-tooltip>
+                        </v-btn>
+                        <v-btn density="compact" color="default" variant="text" class="ms-2"
+                               :aria-label="tt('Refresh')" :icon="true" :loading="loading" @click="reload(true)">
+                            <template #loader>
+                                <v-progress-circular indeterminate size="20"/>
+                            </template>
+                            <v-icon :icon="mdiRefresh" size="24" />
+                            <v-tooltip activator="parent">{{ tt('Refresh') }}</v-tooltip>
+                        </v-btn>
+                    </div>
+                </template>
+
+                <v-card-text class="liabilities-summary pt-0">
+                    <div class="d-flex align-center flex-wrap">
+                        <span class="liabilities-summary__label">{{ tt('Outstanding Balance') }}</span>
+                        <span class="liabilities-summary__amount ms-3">{{ totalLiabilities }}</span>
+                        <template v-if="totalAvailableCredit">
+                            <v-divider vertical class="mx-3 my-1" />
+                            <span class="liabilities-summary__label">{{ tt('Available Credit') }}</span>
+                            <span class="liabilities-summary__amount ms-3">{{ totalAvailableCredit }}</span>
+                        </template>
+                    </div>
+                </v-card-text>
+
+                <v-divider />
+
+                <v-card-text>
+                    <div v-if="loading && !hasAnyLiability">
+                        <v-skeleton-loader class="skeleton-no-margin" type="list-item" :loading="true"></v-skeleton-loader>
+                    </div>
+
+                    <div v-else-if="!hasAnyLiability">
+                        <span class="text-body-medium">{{ tt('No available account') }}</span>
+                    </div>
+
+                    <section class="liability-section" v-for="section in liabilitySections" :key="section.category.type">
+                        <header class="liability-section__header">
+                            <ItemIcon icon-type="account" :icon-id="section.category.defaultAccountIconId" />
+                            <span class="liability-section__title">{{ tt(section.category.name) }}</span>
+                            <span class="liability-section__balance">{{ accountCategoryTotalBalance(section.category, false) }}</span>
+                        </header>
+
+                        <div class="liability-accounts-grid">
+                            <v-card border class="liability-account-card h-100 d-flex flex-column"
+                                    v-for="account in section.accounts" :key="account.id">
+                                <template #title>
+                                    <div class="d-flex align-center">
+                                        <AccountIconBadge
+                                            :icon-type="getAccountIconType(account.iconType)"
+                                            :icon-id="account.icon"
+                                            :color="account.color"
+                                            :default-icon-id="accountDefaultIconId(account)"
+                                            :hidden-status="account.hidden" />
+                                        <span class="liability-account-card__name text-truncate ms-2">{{ account.name }}</span>
+                                        <small class="liability-account-card__currency text-truncate ms-2">{{ accountCurrency(account) }}</small>
+                                    </div>
+
+                                    <div class="mt-4" v-if="account.type === AccountType.MultiSubAccounts.type">
+                                        <v-btn-toggle
+                                            class="liability-account-card__subaccounts"
+                                            variant="outlined"
+                                            color="primary"
+                                            density="compact"
+                                            mandatory="force"
+                                            rounded="xl"
+                                            :disabled="loading"
+                                            v-model="activeSubAccount[account.id]"
+                                        >
+                                            <v-btn :value="''">
+                                                <span>{{ tt('All') }}</span>
+                                            </v-btn>
+                                            <template :key="subAccount.id" v-for="subAccount in account.subAccounts">
+                                                <v-btn :value="subAccount.id" v-if="showHidden || !subAccount.hidden">
+                                                    <ItemIcon size="1.5rem" :icon-type="getAccountIconType(subAccount.iconType)" :icon-id="subAccount.icon"
+                                                              :color="subAccount.color" :hidden-status="subAccount.hidden" />
+                                                    <span class="ms-2">{{ subAccount.name }}</span>
+                                                </v-btn>
+                                            </template>
+                                        </v-btn-toggle>
+                                    </div>
+                                </template>
+
+                                <v-divider />
+
+                                <v-card-text class="liability-account-card__comment" v-if="account.getAccountOrSubAccountComment(activeSubAccount[account.id])">
+                                    {{ account.getAccountOrSubAccountComment(activeSubAccount[account.id]) }}
+                                </v-card-text>
+
+                                <v-card-text class="mt-auto">
+                                    <div class="liability-account-card__footer">
+                                        <v-btn class="px-2" density="comfortable" color="default" variant="text"
+                                               :prepend-icon="mdiListBoxOutline"
+                                               :to="`/transaction/list?accountIds=${account.getAccountOrSubAccountId(activeSubAccount[account.id])}`">
+                                            {{ tt('Transaction List') }}
+                                        </v-btn>
+
+                                        <div class="liability-account-card__balances">
+                                            <div class="liability-account-card__balance-item">
+                                                <span class="liability-account-card__balance-label">{{ account.category === AccountCategory.CreditCard.type ? tt('Outstanding Balance') : tt('Outstanding Debt') }}</span>
+                                                <span class="liability-account-card__balance-value">{{ accountBalance(account, activeSubAccount[account.id], showAccountBalance) }}</span>
+                                            </div>
+                                            <div class="liability-account-card__balance-item"
+                                                 v-if="account.category === AccountCategory.CreditCard.type && availableCredit(account)">
+                                                <span class="liability-account-card__balance-label">{{ tt('Available Credit') }}</span>
+                                                <span class="liability-account-card__balance-value">{{ availableCredit(account) }}</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </v-card-text>
+                            </v-card>
+                        </div>
+                    </section>
+                </v-card-text>
+            </v-card>
+        </template>
+    </main-page-layout>
+
+    <snack-bar ref="snackbar" />
+</template>
+
+<script setup lang="ts">
+import SnackBar from '@/components/desktop/SnackBar.vue';
+
+import { computed, ref, useTemplateRef } from 'vue';
+
+import { useI18n } from '@/locales/helpers.ts';
+import { useAccountListPageBase } from '@/views/base/accounts/AccountListPageBase.ts';
+
+import { useSettingsStore } from '@/stores/setting.ts';
+import { useAccountsStore } from '@/stores/account.ts';
+
+import { AccountCategory, AccountType } from '@/core/account.ts';
+import type { Account } from '@/models/account.ts';
+
+import { getAccountIconType } from '@/lib/icon.ts';
+
+import {
+    mdiEyeOffOutline,
+    mdiEyeOutline,
+    mdiListBoxOutline,
+    mdiRefresh
+} from '@mdi/js';
+
+type SnackBarType = InstanceType<typeof SnackBar>;
+
+const { tt, getCurrencyName, joinMultiText } = useI18n();
+const settingsStore = useSettingsStore();
+const accountsStore = useAccountsStore();
+
+const {
+    loading,
+    showHidden,
+    showAccountBalance,
+    customAccountCategoryOrder,
+    allAccounts,
+    allCategorizedAccountsMap,
+    allAccountCount,
+    netAssets,
+    totalAssets,
+    totalLiabilities,
+    accountCategoryTotalBalance,
+    accountBalance,
+    accountOrSubAccountAvailableCredit
+} = useAccountListPageBase();
+
+const hideAccountCategoriesWithoutAccounts = computed<boolean>(() => settingsStore.appSettings.hideCategoriesWithoutAccounts);
+
+const snackbar = useTemplateRef<SnackBarType>('snackbar');
+
+const activeSubAccount = ref<Record<string, string>>({});
+
+// All liability categories (credit card, debt account) in their configured display order
+const liabilityCategories = computed<AccountCategory[]>(() =>
+    AccountCategory.values().filter(category => category.isLiability)
+);
+
+const totalAvailableCredit = computed<string>(() => accountCategoryTotalBalance(AccountCategory.CreditCard, true));
+
+interface LiabilitySection {
+    category: AccountCategory;
+    accounts: Account[];
+}
+
+const liabilitySections = computed<LiabilitySection[]>(() => {
+    const sections: LiabilitySection[] = [];
+
+    for (const category of liabilityCategories.value) {
+        const accounts = visibleAccountsOfCategory(category);
+
+        if (accounts.length) {
+            sections.push({ category, accounts });
+        }
+    }
+
+    return sections;
+});
+
+const hasAnyLiability = computed<boolean>(() => liabilitySections.value.length > 0);
+
+function accountsOfCategory(category: AccountCategory): Account[] {
+    const categorizedAccounts = allCategorizedAccountsMap.value[category.type];
+
+    if (!categorizedAccounts || !categorizedAccounts.accounts) {
+        return [];
+    }
+
+    return categorizedAccounts.accounts;
+}
+
+function visibleAccountsOfCategory(category: AccountCategory): Account[] {
+    return accountsOfCategory(category).filter(account => showHidden.value || !account.hidden);
+}
+
+function accountCurrency(account: Account): string | null {
+    if (account.type === AccountType.SingleAccount.type) {
+        return getCurrencyName(account.currency);
+    } else if (account.type === AccountType.MultiSubAccounts.type) {
+        const subAccountCurrencies = account.getSubAccountCurrencies(showHidden.value, activeSubAccount.value[account.id])
+            .map(currencyCode => getCurrencyName(currencyCode));
+        return joinMultiText(subAccountCurrencies);
+    } else {
+        return null;
+    }
+}
+
+function accountDefaultIconId(account: Account): string | undefined {
+    return AccountCategory.valueOf(account.category)?.defaultAccountIconId;
+}
+
+function availableCredit(account: Account): string | null {
+    return accountOrSubAccountAvailableCredit(account, activeSubAccount.value[account.id], showAccountBalance.value);
+}
+
+function reload(force: boolean): void {
+    loading.value = true;
+
+    accountsStore.loadAllAccounts({
+        force: force
+    }).then(() => {
+        loading.value = false;
+
+        if (allAccounts.value) {
+            for (const account of allAccounts.value) {
+                if (account.type === AccountType.MultiSubAccounts.type && !activeSubAccount.value[account.id]) {
+                    activeSubAccount.value[account.id] = '';
+                }
+            }
+        }
+
+        if (force) {
+            snackbar.value?.showMessage('Account list has been updated');
+        }
+    }).catch(error => {
+        loading.value = false;
+
+        if (error && !error.processed) {
+            snackbar.value?.showError(error);
+        }
+    });
+}
+
+reload(false);
+</script>
+
+<style>
+.liabilities-summary {
+    line-height: 2rem;
+    min-height: 52px;
+    display: flex;
+    align-items: flex-end;
+}
+
+.liabilities-summary__label {
+    font-size: 1rem;
+    line-height: 1.75rem;
+}
+
+.liabilities-summary__amount {
+    font-size: 1.5rem;
+    color: rgba(var(--v-theme-on-background), var(--v-high-emphasis-opacity));
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.liability-section {
+    margin-bottom: 28px;
+}
+
+.liability-section:last-child {
+    margin-bottom: 0;
+}
+
+.liability-section__header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 12px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid rgba(var(--ebk-border), 0.12);
+}
+
+.liability-section__title {
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: rgba(var(--v-theme-on-background), var(--v-high-emphasis-opacity));
+}
+
+.liability-section__balance {
+    margin-inline-start: auto;
+    font-size: 1rem;
+    font-weight: 600;
+    color: rgba(var(--v-theme-on-background), var(--v-medium-emphasis-opacity));
+}
+
+.liability-accounts-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: 16px;
+    align-items: stretch;
+}
+
+.liability-account-card {
+    > .v-card-item {
+        padding-top: 0.875rem;
+        padding-bottom: 0.875rem;
+    }
+}
+
+.liability-account-card__name {
+    color: rgba(var(--v-theme-on-background), var(--v-high-emphasis-opacity));
+    flex: 0 1 auto;
+    min-width: 0;
+}
+
+.liability-account-card__currency {
+    font-size: 0.8rem;
+    color: rgba(var(--v-theme-on-background), var(--v-medium-emphasis-opacity));
+    flex: 0 1 auto;
+    min-width: 0;
+}
+
+.liability-account-card__subaccounts {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    min-height: 34px;
+    overflow-x: auto;
+    white-space: nowrap;
+    scrollbar-width: thin;
+    padding-bottom: 2px;
+}
+
+.liability-account-card__subaccounts.v-btn-toggle {
+    height: auto !important;
+    padding-top: 0;
+    padding-right: 0;
+    padding-left: 0;
+    border: none;
+}
+
+.liability-account-card__subaccounts.v-btn-toggle > .v-btn {
+    flex: 0 0 auto;
+}
+
+.liability-account-card__footer {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-width: 0;
+}
+
+.liability-account-card__balances {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+    margin-inline-start: auto;
+}
+
+.liability-account-card__balance-item {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+}
+
+.liability-account-card__balance-label {
+    font-size: 0.8rem;
+    white-space: nowrap;
+    color: rgba(var(--v-theme-on-background), var(--v-medium-emphasis-opacity));
+}
+
+.liability-account-card__balance-value {
+    font-size: 1.25rem;
+    white-space: nowrap;
+    color: rgba(var(--v-theme-on-background), var(--v-high-emphasis-opacity));
+}
+
+@media (max-width: 600px) {
+    .liability-account-card__footer {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .liability-account-card__balances {
+        align-items: flex-start;
+        margin-inline-start: 0;
+    }
+}
+</style>

@@ -1,7 +1,9 @@
 package utils
 
 import (
+	"encoding/base64"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -164,9 +166,62 @@ func TestMD5EncodeToStringWithUidAndSalt(t *testing.T) {
 func TestEncodePassword(t *testing.T) {
 	password := "foobar"
 	salt := "salt"
-	expectedValue := "QrpKShMygoe4Ym4ibnA7cNDzCcSonBkgFl69IrtnDmp3oROft3/Td/DNXjsweosa"
-	actualValue := EncodePassword(password, salt)
-	assert.Equal(t, expectedValue, actualValue)
+	encodedValue := EncodePassword(password, salt)
+
+	assert.Len(t, encodedValue, 64)
+	assert.True(t, strings.HasPrefix(encodedValue, passwordHashPrefix))
+	assert.False(t, IsLegacyPasswordHash(encodedValue))
+	assert.Equal(t, encodedValue, EncodePassword(password, salt))
+	assert.True(t, VerifyPassword(password, salt, encodedValue))
+	assert.False(t, VerifyPassword("wrong password", salt, encodedValue))
+	assert.False(t, VerifyPassword(password, "wrong salt", encodedValue))
+}
+
+func TestVerifyPassword_AcceptsLegacyHash(t *testing.T) {
+	legacyValue := "QrpKShMygoe4Ym4ibnA7cNDzCcSonBkgFl69IrtnDmp3oROft3/Td/DNXjsweosa"
+
+	assert.True(t, IsLegacyPasswordHash(legacyValue))
+	assert.True(t, VerifyPassword("foobar", "salt", legacyValue))
+	assert.False(t, VerifyPassword("wrong password", "salt", legacyValue))
+}
+
+func TestIsLegacyPasswordHash(t *testing.T) {
+	currentValue := EncodePassword("foobar", "salt")
+
+	tests := []struct {
+		name     string
+		input    string
+		expected bool
+	}{
+		{name: "current argon2id hash", input: currentValue, expected: false},
+		{name: "legacy pbkdf2 hash", input: "QrpKShMygoe4Ym4ibnA7cNDzCcSonBkgFl69IrtnDmp3oROft3/Td/DNXjsweosa", expected: true},
+		{name: "malformed value", input: "not a hash", expected: true},
+		{name: "empty value", input: "", expected: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.expected, IsLegacyPasswordHash(tt.input))
+		})
+	}
+}
+
+func TestIsLegacyPasswordHash_AmbiguousMagicBytesAreStillLegacy(t *testing.T) {
+	// The old discriminator looked at the first 4 decoded bytes. A legacy hash
+	// could theoretically match that marker; the '$' prefix makes this impossible.
+	ambiguousLegacyValue := base64.RawStdEncoding.EncodeToString([]byte("FOL2" + strings.Repeat("x", 44)))
+	decodedValue, err := base64.RawStdEncoding.DecodeString(ambiguousLegacyValue)
+	assert.NoError(t, err)
+	assert.Equal(t, "FOL2", string(decodedValue[:4]))
+
+	assert.True(t, IsLegacyPasswordHash(ambiguousLegacyValue))
+	assert.False(t, VerifyPassword("foobar", "salt", ambiguousLegacyValue))
+}
+
+func TestVerifyPassword_MalformedCurrentHashIsRejected(t *testing.T) {
+	assert.False(t, IsLegacyPasswordHash(passwordHashPrefix+"not-a-valid-hash"))
+	assert.False(t, VerifyPassword("foobar", "salt", passwordHashPrefix+"not-a-valid-hash"))
+	assert.False(t, VerifyPassword("foobar", "salt", passwordHashPrefix))
 }
 
 func TestEncryptSecretToBase64AndDecryptSecretFromBase64(t *testing.T) {
