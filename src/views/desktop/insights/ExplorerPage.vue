@@ -298,6 +298,8 @@ const props = defineProps<InsightsExplorerProps>();
 
 type ExplorerPageTabType = 'query' | 'table' | 'chart';
 
+const defaultActiveTab: ExplorerPageTabType = 'chart';
+
 type RenameDialogType = InstanceType<typeof RenameDialog>;
 type ConfirmDialogType = InstanceType<typeof ConfirmDialog>;
 type SnackBarType = InstanceType<typeof SnackBar>;
@@ -346,7 +348,7 @@ const updating = ref<boolean>(false);
 const clientSessionId = ref<string>('');
 const initExploration = ref<InsightsExplorer | null>(null);
 const isCurrentDataTableEditable = ref<boolean>(false);
-const activeTab = ref<ExplorerPageTabType>('query');
+const activeTab = ref<ExplorerPageTabType>(defaultActiveTab);
 const showCustomDateRangeDialog = ref<boolean>(false);
 
 const firstDayOfWeek = computed<WeekDayValue>(() => userStore.currentUserFirstDayOfWeek);
@@ -471,7 +473,7 @@ function init(initProps: InsightsExplorerProps): void {
             activeTab.value = initProps.initActiveTab;
         }
     } else {
-        activeTab.value = 'query';
+        activeTab.value = defaultActiveTab;
     }
 
     explorersStore.initTransactionExplorerFilter(filter);

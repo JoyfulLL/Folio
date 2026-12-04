@@ -129,14 +129,6 @@
     border-radius: 999px;
 }
 
-.bidirectional-switch {
-    cursor: pointer;
-
-    &.v-input--horizontal .v-input__prepend {
-        margin-inline-end: 0.625rem;
-    }
-}
-
 .code-container {
     background: rgb(var(--ebk-code-background));
 }
