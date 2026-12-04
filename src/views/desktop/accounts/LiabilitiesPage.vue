@@ -104,7 +104,7 @@
                         </header>
 
                         <div class="liability-accounts-grid">
-                            <v-card border class="liability-account-card h-auto"
+                            <v-card border class="liability-account-card h-100 d-flex flex-column"
                                     v-for="account in section.accounts" :key="account.id">
                                 <template #title>
                                     <div class="d-flex align-center">
@@ -145,11 +145,11 @@
 
                                 <v-divider />
 
-                                <v-card-text v-if="account.getAccountOrSubAccountComment(activeSubAccount[account.id])">
+                                <v-card-text class="liability-account-card__comment" v-if="account.getAccountOrSubAccountComment(activeSubAccount[account.id])">
                                     {{ account.getAccountOrSubAccountComment(activeSubAccount[account.id]) }}
                                 </v-card-text>
 
-                                <v-card-text>
+                                <v-card-text class="mt-auto">
                                     <div class="liability-account-card__footer">
                                         <v-btn class="px-2" density="comfortable" color="default" variant="text"
                                                :prepend-icon="mdiListBoxOutline"
@@ -379,7 +379,7 @@ reload(false);
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
     gap: 16px;
-    align-items: start;
+    align-items: stretch;
 }
 
 .liability-account-card {
@@ -403,23 +403,35 @@ reload(false);
 }
 
 .liability-account-card__subaccounts {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    min-height: 34px;
     overflow-x: auto;
     white-space: nowrap;
-    min-height: 34px;
+    scrollbar-width: thin;
+    padding-bottom: 2px;
 }
 
 .liability-account-card__subaccounts.v-btn-toggle {
     height: auto !important;
-    padding: 0;
+    padding-top: 0;
+    padding-right: 0;
+    padding-left: 0;
     border: none;
+}
+
+.liability-account-card__subaccounts.v-btn-toggle > .v-btn {
+    flex: 0 0 auto;
 }
 
 .liability-account-card__footer {
     display: flex;
-    align-items: center;
+    align-items: flex-end;
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 8px;
+    min-width: 0;
 }
 
 .liability-account-card__balances {
@@ -427,6 +439,7 @@ reload(false);
     flex-direction: column;
     align-items: flex-end;
     gap: 4px;
+    margin-inline-start: auto;
 }
 
 .liability-account-card__balance-item {
@@ -437,11 +450,13 @@ reload(false);
 
 .liability-account-card__balance-label {
     font-size: 0.8rem;
+    white-space: nowrap;
     color: rgba(var(--v-theme-on-background), var(--v-medium-emphasis-opacity));
 }
 
 .liability-account-card__balance-value {
     font-size: 1.25rem;
+    white-space: nowrap;
     color: rgba(var(--v-theme-on-background), var(--v-high-emphasis-opacity));
 }
 
@@ -453,6 +468,7 @@ reload(false);
 
     .liability-account-card__balances {
         align-items: flex-start;
+        margin-inline-start: 0;
     }
 }
 </style>
