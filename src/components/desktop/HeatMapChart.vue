@@ -16,7 +16,7 @@ import { itemAndIndex } from '@/core/base.ts';
 import { TextDirection } from '@/core/text.ts';
 import type { BigDecimal } from '@/core/numeral.ts';
 import { ThemeType } from '@/core/theme.ts';
-import { type AxisChartSourceDataItem, ChartValueType } from '@/core/chart.ts';
+import { type AxisChartSourceDataItem, ChartValueType, getHeatmapColors } from '@/core/chart.ts';
 
 import { isArray } from '@/lib/common.ts';
 import { BIG_DECIMAL_ZERO, BIG_DECIMAL_POSITIVE_INFINITY, parseBigDecimal } from '@/lib/numeral.ts';
@@ -59,6 +59,7 @@ const {
 
 const textDirection = computed<TextDirection>(() => getCurrentLanguageTextDirection());
 const isDarkMode = computed<boolean>(() => theme.global.name.value === ThemeType.Dark);
+const heatmapColors = computed(() => getHeatmapColors(isDarkMode.value));
 const finalClass = computed<string>(() => {
     let finalClass = '';
 
@@ -192,10 +193,10 @@ const chartOptions = computed<object>(() => {
                 max: heatMapData.value.maxValue.toDoubleNumber(),
                 calculable: true,
                 inRange: {
-                    color: isDarkMode.value ? [ '#1a1a1a', '#c67e48' ] : [ '#faf8f4', '#c67e48' ]
+                    color: heatmapColors.value.scale
                 },
                 textStyle: {
-                    color: isDarkMode.value ? '#888' : '#666'
+                    color: heatmapColors.value.axisLabel
                 },
                 formatter: (value: number) => {
                     if (!props.showValue) {
@@ -225,7 +226,7 @@ const chartOptions = computed<object>(() => {
                 data: props.allCategoryNames,
                 inverse: textDirection.value === TextDirection.RTL,
                 axisLabel: {
-                    color: isDarkMode.value ? '#888' : '#666'
+                    color: heatmapColors.value.axisLabel
                 }
             }
         ],
@@ -235,7 +236,7 @@ const chartOptions = computed<object>(() => {
                 data: heatMapData.value.allSeriesNames,
                 inverse: true,
                 axisLabel: {
-                    color: isDarkMode.value ? '#888' : '#666'
+                    color: heatmapColors.value.axisLabel
                 }
             }
         ],

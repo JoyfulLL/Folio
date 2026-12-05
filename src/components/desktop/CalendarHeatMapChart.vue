@@ -17,7 +17,7 @@ import { useUserStore } from '@/stores/user.ts';
 import type { BigDecimal } from '@/core/numeral.ts';
 import { type WeekDayValue, KnownDateTimeFormat } from '@/core/datetime.ts';
 import { ThemeType } from '@/core/theme.ts';
-import { ChartValueType, type CalendarChartSourceDataItem } from '@/core/chart.ts';
+import { ChartValueType, getHeatmapColors, type CalendarChartSourceDataItem } from '@/core/chart.ts';
 
 import {
     getObjectOwnFieldCount,
@@ -82,6 +82,7 @@ const dayNames = computed<string[]>(() => getAllMinWeekdayNames());
 const monthNames = computed<string[]>(() => getAllShortMonthNames());
 
 const isDarkMode = computed<boolean>(() => theme.global.name.value === ThemeType.Dark);
+const heatmapColors = computed(() => getHeatmapColors(isDarkMode.value));
 const finalClass = computed<string>(() => {
     let finalClass = '';
 
@@ -191,10 +192,10 @@ const chartOptions = computed<object>(() => {
                 max: heatMapData.value.maxValue.toDoubleNumber(),
                 calculable: true,
                 inRange: {
-                    color: isDarkMode.value ? [ '#1a1a1a', '#c67e48' ] : [ '#faf8f4', '#c67e48' ]
+                    color: heatmapColors.value.scale
                 },
                 textStyle: {
-                    color: isDarkMode.value ? '#888' : '#666'
+                    color: heatmapColors.value.axisLabel
                 },
                 formatter: (value: number) => {
                     if (!props.showValue) {
@@ -222,8 +223,8 @@ const chartOptions = computed<object>(() => {
                 right: 20,
                 cellSize: ['auto', 20],
                 itemStyle: {
-                    color: isDarkMode.value ? '#060504' : '#ffffff',
-                    borderColor: isDarkMode.value ? '#4f4f4f' : '#e1e6f2'
+                    color: heatmapColors.value.emptyCell,
+                    borderColor: heatmapColors.value.cellBorder
                 },
                 splitLine: {
                     show: false
@@ -231,15 +232,15 @@ const chartOptions = computed<object>(() => {
                 dayLabel: {
                     firstDay: firstDayOfWeek.value,
                     nameMap: dayNames.value,
-                    color: isDarkMode.value ? '#888' : '#666'
+                    color: heatmapColors.value.axisLabel
                 },
                 monthLabel: {
                     nameMap: monthNames.value,
-                    color: isDarkMode.value ? '#888' : '#666'
+                    color: heatmapColors.value.axisLabel
                 },
                 yearLabel: {
                     formatter: item.displayYear,
-                    color: isDarkMode.value ? '#888' : '#666'
+                    color: heatmapColors.value.axisLabel
                 }
             };
         }),

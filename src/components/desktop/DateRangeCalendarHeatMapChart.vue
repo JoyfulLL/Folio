@@ -22,6 +22,7 @@ import { ThemeType } from '@/core/theme.ts';
 import {
     type CalendarChartSourceDataItem,
     ChartValueType,
+    getHeatmapColors,
     TransactionCalendarHeatmapOutlierColorMode
 } from '@/core/chart.ts';
 import { DISPLAY_HIDDEN_AMOUNT } from '@/consts/numeral.ts';
@@ -85,6 +86,7 @@ const firstDayOfWeek = computed<WeekDayValue>(() => userStore.currentUserFirstDa
 const dayNames = computed<string[]>(() => getAllMinWeekdayNames());
 
 const isDarkMode = computed<boolean>(() => theme.global.name.value === ThemeType.Dark);
+const heatmapColors = computed(() => getHeatmapColors(isDarkMode.value));
 const finalClass = computed<string>(() => {
     let finalClass = '';
 
@@ -216,10 +218,10 @@ const chartOptions = computed<object>(() => {
             max: outlierThreshold ?? heatMapData.value.maxValue.toDoubleNumber(),
             unboundedRange: !isNumber(outlierThreshold),
             inRange: {
-                color: isDarkMode.value ? [ '#1a1a1a', '#c67e48' ] : [ '#faf8f4', '#c67e48' ]
+                color: heatmapColors.value.scale
             },
             outOfRange: {
-                color: isDarkMode.value ? '#a0a0a0' : '#8f8f8f'
+                color: heatmapColors.value.outlier
             }
         },
         calendar: {
@@ -231,8 +233,8 @@ const chartOptions = computed<object>(() => {
             bottom: 10,
             cellSize: ['auto', 20],
             itemStyle: {
-                color: isDarkMode.value ? '#060504' : '#ffffff',
-                borderColor: isDarkMode.value ? '#4f4f4f' : '#e1e6f2'
+                color: heatmapColors.value.emptyCell,
+                borderColor: heatmapColors.value.cellBorder
             },
             splitLine: {
                 show: false
@@ -240,7 +242,7 @@ const chartOptions = computed<object>(() => {
             dayLabel: {
                 firstDay: firstDayOfWeek.value,
                 nameMap: dayNames.value,
-                color: isDarkMode.value ? '#888' : '#666'
+                color: heatmapColors.value.axisLabel
             },
             monthLabel: {
                 show: false
