@@ -2579,7 +2579,7 @@
     "Chart color scheme saved": "Chart color scheme saved",
     "Chart color scheme imported": "Chart color scheme imported",
     "No valid colors found": "No valid colors found",
-    "Each line should be a hex color value (e.g. c67e48 or #c67e48)": "Each line should be a hex color value (e.g. c67e48 or #c67e48)",
+    "Each line should be a hex color value (e.g. 2563eb or #2563eb)": "Each line should be a hex color value (e.g. 2563eb or #2563eb)",
     "Unable to move color": "Unable to move color",
     "Navigation Bar": "வழிசெலுத்தல் பட்டை",
     "Show Add Transaction Button": "பரிவர்த்தனை சேர் பட்டன் காட்டு",

@@ -75,7 +75,7 @@
                     <div class="w-100 h-100" v-if="showRawData">
                         <v-textarea no-resize class="w-100 h-100 ps-4 code-textarea hextual-color always-cursor-text"
                                     autocomplete="off" density="compact" variant="plain" :rounded="false"
-                                    :placeholder="tt('Each line should be a hex color value (e.g. c67e48 or #c67e48)')"
+                                    :placeholder="tt('Each line should be a hex color value (e.g. 2563eb or #2563eb)')"
                                     v-model="textualChartColors"></v-textarea>
                     </div>
                 </div>

@@ -2579,7 +2579,7 @@
     "Chart color scheme saved": "Schemat kolorów wykresów został zapisany",
     "Chart color scheme imported": "Schemat kolorów wykresów został zaimportowany",
     "No valid colors found": "Nie znaleziono prawidłowych kolorów",
-    "Each line should be a hex color value (e.g. c67e48 or #c67e48)": "Każdy wiersz powinien zawierać kolor w formacie HEX (np. c67e48 lub #c67e48)",
+    "Each line should be a hex color value (e.g. 2563eb or #2563eb)": "Każdy wiersz powinien zawierać kolor w formacie HEX (np. 2563eb lub #2563eb)",
     "Unable to move color": "Nie można przenieść koloru",
     "Navigation Bar": "Pasek nawigacji",
     "Show Add Transaction Button": "Pokaż przycisk dodawania transakcji",

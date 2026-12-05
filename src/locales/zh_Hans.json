@@ -2608,7 +2608,7 @@
     "Chart color scheme saved": "图表配色方案已保存",
     "Chart color scheme imported": "图表配色方案已导入",
     "No valid colors found": "未找到有效的颜色",
-    "Each line should be a hex color value (e.g. c67e48 or #c67e48)": "每行一个十六进制颜色值 (例如 c67e48 或 #c67e48)",
+    "Each line should be a hex color value (e.g. 2563eb or #2563eb)": "每行一个十六进制颜色值 (例如 2563eb 或 #2563eb)",
     "Unable to move color": "无法移动颜色",
     "Navigation Bar": "导航栏",
     "Show Add Transaction Button": "显示添加交易按钮",

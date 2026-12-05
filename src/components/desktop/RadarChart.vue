@@ -103,7 +103,7 @@ const radarData = computed<RadarChartData>(() => {
             }
 
             let totalValidValue: BigDecimal = BIG_DECIMAL_ZERO;
-            const color = props.hideLegend ? '#c07d43' : getDisplayColor(props.useCustomColor && item.color ? item.color : chartColors.value[allSeries.length % chartColors.value.length]);
+            const color = props.hideLegend ? (isDarkMode.value ? '#60a5fa' : '#2563eb') : getDisplayColor(props.useCustomColor && item.color ? item.color : chartColors.value[allSeries.length % chartColors.value.length]);
             let tooltip = props.hideLegend ? '' : `<div><span class="chart-pointer" style="background-color: ${color}"></span><span>${item.name}</span></div>`;
 
             for (const value of item.values) {
@@ -197,7 +197,7 @@ const chartOptions = computed<object>(() => {
             },
             splitArea: {
                 areaStyle: {
-                    color: (!props.skeleton && radarData.value.allSeries.length) ? (isDarkMode.value ? ['#363534', '#1a1a1a'] : ['#faf8f4', '#fff']) : ['#d3d3d3', '#d3d3d3']
+                    color: (!props.skeleton && radarData.value.allSeries.length) ? (isDarkMode.value ? ['#1c212b', '#151922'] : ['#f7f8fa', '#fff']) : ['#d3d3d3', '#d3d3d3']
                 }
             },
             indicator: radarData.value.indicators
@@ -218,7 +218,7 @@ const chartOptions = computed<object>(() => {
                         color: item.color,
                         opacity: isDarkMode.value ? 0.5 : 0.2
                     } : {
-                        color: isDarkMode.value ? '#c07d4380' : '#c07d4340'
+                        color: isDarkMode.value ? '#60a5fa80' : '#2563eb40'
                     }
                 })),
                 top: 0,

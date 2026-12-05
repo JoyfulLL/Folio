@@ -61,7 +61,7 @@
                             type="textarea"
                             class="import-chart-color-scheme-textarea code-textarea"
                             autocomplete="off"
-                            :placeholder="tt('Each line should be a hex color value (e.g. c67e48 or #c67e48)')"
+                            :placeholder="tt('Each line should be a hex color value (e.g. 2563eb or #2563eb)')"
                             :value="importText"
                             @input="importText = $event.target.value"
                         ></f7-list-input>

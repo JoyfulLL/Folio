@@ -2579,7 +2579,7 @@
     "Chart color scheme saved": "Το χρωματικό σχήμα γραφημάτων αποθηκεύτηκε",
     "Chart color scheme imported": "Το χρωματικό σχήμα γραφημάτων εισήχθη",
     "No valid colors found": "Δεν βρέθηκαν έγκυρα χρώματα",
-    "Each line should be a hex color value (e.g. c67e48 or #c67e48)": "Κάθε γραμμή πρέπει να είναι δεκαεξαδική τιμή χρώματος (π.χ. c67e48 ή #c67e48)",
+    "Each line should be a hex color value (e.g. 2563eb or #2563eb)": "Κάθε γραμμή πρέπει να είναι δεκαεξαδική τιμή χρώματος (π.χ. 2563eb ή #2563eb)",
     "Unable to move color": "Δεν είναι δυνατή η μετακίνηση του χρώματος",
     "Navigation Bar": "Γραμμή πλοήγησης",
     "Show Add Transaction Button": "Εμφάνιση κουμπιού προσθήκης συναλλαγής",

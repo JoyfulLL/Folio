@@ -9,7 +9,7 @@
     --ebk-icon-font-size: 28px;
     --ebk-icon-default-color: #000;
 
-    --ebk-primary-color: 198, 126, 72;
+    --ebk-primary-color: 37, 99, 235;
     --ebk-sidebar-width: 16rem;
     --ebk-navbar-height: 4rem;
     --ebk-page-gutter: clamp(0.875rem, 0.6vw, 0.6rem);
@@ -37,12 +37,12 @@
     --ebk-account-icon-badge-rgb: var(--v-theme-primary, var(--ebk-primary-color));
 
     --ebk-surface: 255, 255, 255;
-    --ebk-surface-muted: 248, 247, 245;
+    --ebk-surface-muted: 246, 247, 249;
     --ebk-surface-raised: 255, 255, 255;
-    --ebk-auth-background: 250, 248, 244;
-    --ebk-code-background: 239, 239, 239;
-    --ebk-border: 54, 47, 42;
-    --ebk-shadow-color: 68, 48, 34;
+    --ebk-auth-background: 247, 248, 250;
+    --ebk-code-background: 240, 242, 245;
+    --ebk-border: 31, 41, 55;
+    --ebk-shadow-color: 15, 23, 42;
     --ebk-shadow-sm: 0 1px 2px rgba(var(--ebk-shadow-color), 0.05), 0 3px 10px rgba(var(--ebk-shadow-color), 0.035);
     --ebk-shadow-md: 0 7px 24px rgba(var(--ebk-shadow-color), 0.1);
     --ebk-shadow-lg: 0 16px 44px rgba(var(--ebk-shadow-color), 0.16);
@@ -56,12 +56,12 @@
 
     --ebk-icon-default-color: #fff;
 
-    --ebk-surface: 28, 26, 24;
-    --ebk-surface-muted: 35, 32, 29;
-    --ebk-surface-raised: 39, 36, 33;
-    --ebk-auth-background: 32, 33, 34;
-    --ebk-code-background: 33, 33, 33;
-    --ebk-border: 236, 226, 217;
+    --ebk-surface: 21, 25, 34;
+    --ebk-surface-muted: 28, 33, 44;
+    --ebk-surface-raised: 31, 37, 48;
+    --ebk-auth-background: 11, 14, 20;
+    --ebk-code-background: 31, 37, 48;
+    --ebk-border: 229, 231, 235;
     --ebk-shadow-color: 0, 0, 0;
     --ebk-shadow-sm: 0 1px 2px rgba(var(--ebk-shadow-color), 0.18), 0 4px 14px rgba(var(--ebk-shadow-color), 0.14);
     --ebk-shadow-md: 0 9px 28px rgba(var(--ebk-shadow-color), 0.28);

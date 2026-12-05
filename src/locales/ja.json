@@ -2600,7 +2600,7 @@
     "Chart color scheme saved": "グラフの配色を保存しました",
     "Chart color scheme imported": "グラフの配色をインポートしました",
     "No valid colors found": "有効なカラーコードが見つかりません",
-    "Each line should be a hex color value (e.g. c67e48 or #c67e48)": "各行に16進数のカラーコードを入力してください（例：c67e48、#c67e48）",
+    "Each line should be a hex color value (e.g. 2563eb or #2563eb)": "各行に16進数のカラーコードを入力してください（例：2563eb、#2563eb）",
     "Unable to move color": "色を並べ替えられません",
     "Navigation Bar": "ナビゲーションバー",
     "Show Add Transaction Button": "取引追加ボタンを表示",

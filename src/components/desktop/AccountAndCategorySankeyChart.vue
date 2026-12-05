@@ -340,7 +340,7 @@ const chartOptions = computed<object>(() => {
                     {
                         depth: SankeyChartDepth.AccountForIncome,
                         itemStyle: {
-                            color: '#c07d43',
+                            color: isDarkMode.value ? '#60a5fa' : '#2563eb',
                             opacity: 0.5
                         },
                         lineStyle: {
@@ -351,7 +351,7 @@ const chartOptions = computed<object>(() => {
                     {
                         depth: SankeyChartDepth.AccountForExpense,
                         itemStyle: {
-                            color: '#c07d43',
+                            color: isDarkMode.value ? '#60a5fa' : '#2563eb',
                             opacity: 0.5
                         },
                         lineStyle: {

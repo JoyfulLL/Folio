@@ -2579,7 +2579,7 @@
     "Chart color scheme saved": "Diagramm-Farbschema gespeichert",
     "Chart color scheme imported": "Diagramm-Farbschema importiert",
     "No valid colors found": "Keine gültigen Farben gefunden",
-    "Each line should be a hex color value (e.g. c67e48 or #c67e48)": "Jede Zeile sollte ein Hex-Farbwert sein (z. B. #c67e48 oder c67e48)",
+    "Each line should be a hex color value (e.g. 2563eb or #2563eb)": "Jede Zeile sollte ein Hex-Farbwert sein (z. B. #2563eb oder 2563eb)",
     "Unable to move color": "Farbe kann nicht verschoben werden",
     "Navigation Bar": "Navigationsleiste",
     "Show Add Transaction Button": "Transaktion-hinzufügen-Schaltfläche anzeigen",

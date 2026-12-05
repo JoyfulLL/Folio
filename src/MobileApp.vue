@@ -46,7 +46,7 @@ const f7params = ref<Framework7Parameters>({
     name: 'Folio',
     theme: 'ios',
     colors: {
-        primary: '#c67e48'
+        primary: '#2563eb'
     },
     routes: routes,
     darkMode: (() => {

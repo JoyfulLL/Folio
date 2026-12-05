@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import { getContrastTextColor, getContrastIconColor } from '@/lib/color.ts';
+import {
+    DEFAULT_MOBILE_OVERVIEW_WIDGET_LIGHT_BACKGROUND_COLOR,
+    DEFAULT_MOBILE_OVERVIEW_WIDGET_DARK_BACKGROUND_COLOR
+} from '@/consts/color.ts';
 
 describe('getContrastTextColor', () => {
     it('returns black for a light background', () => {
-        expect(getContrastTextColor('edddcd')).toBe('000000');
+        expect(getContrastTextColor(DEFAULT_MOBILE_OVERVIEW_WIDGET_LIGHT_BACKGROUND_COLOR)).toBe('000000');
     });
 
     it('returns white for a dark background', () => {
@@ -14,10 +18,10 @@ describe('getContrastTextColor', () => {
 
 describe('getContrastIconColor', () => {
     it('uses the original icon color for the default light background', () => {
-        expect(getContrastIconColor('edddcd')).toBe('7f5e4b');
+        expect(getContrastIconColor(DEFAULT_MOBILE_OVERVIEW_WIDGET_LIGHT_BACKGROUND_COLOR)).toBe(DEFAULT_MOBILE_OVERVIEW_WIDGET_DARK_BACKGROUND_COLOR);
     });
 
     it('lightens a dark background with the original default opacity', () => {
-        expect(getContrastIconColor('7f5e4b')).toBe('ffffff99');
+        expect(getContrastIconColor(DEFAULT_MOBILE_OVERVIEW_WIDGET_DARK_BACKGROUND_COLOR)).toBe('ffffff99');
     });
 });
