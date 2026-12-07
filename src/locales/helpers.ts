@@ -20,6 +20,10 @@ import {
 } from '@/locales/index.ts';
 
 import {
+    loadLocaleContent
+} from '@/locales/loader.ts';
+
+import {
     ALL_LANGUAGES as CHINESE_CALENDAR_ALL_LANGUAGES,
     DEFAULT_CONTENT as CHINESE_CALENDAR_DEFAULT_CONTENT
 } from '@/locales/calendar/chinese/index.ts';
@@ -294,6 +298,7 @@ import {
 } from '@/lib/settings.ts';
 
 import { isLanguagePreviewEnabled } from '@/lib/server_settings.ts';
+import { getCurrentUserInfo } from '@/lib/userstate.ts';
 
 import services from '@/lib/services.ts';
 import logger from '@/lib/logger.ts';
@@ -320,6 +325,131 @@ export interface LocalizedError {
 const allLanguageActualRtlSetting = reactive<Record<string, boolean>>({});
 const previewedLanguages = reactive<Record<string, boolean>>({});
 
+function getDefaultLanguage(): string {
+    if (!window || !window.navigator) {
+        return DEFAULT_LANGUAGE;
+    }
+
+    let browserLanguage = window.navigator.browserLanguage || window.navigator.language;
+
+    if (!browserLanguage) {
+        return DEFAULT_LANGUAGE;
+    }
+
+    // try to match the full browser language tag with full language tag in i18n file
+    if (ALL_LANGUAGES[browserLanguage]) {
+        return browserLanguage;
+    }
+
+    // try to match the full browser language tag with language alias tags in i18n file
+    let alternativeLanguage = getLanguageKeyFromLanguageAlias(browserLanguage);
+
+    if (alternativeLanguage && ALL_LANGUAGES[alternativeLanguage]) {
+        return alternativeLanguage;
+    }
+
+    const languageTagParts = browserLanguage.split('-');
+
+    // maybe browser language is language-script-region format
+    if (languageTagParts.length > 2) {
+        // fallback to use language tag with language-script / language-region format
+        browserLanguage = languageTagParts[0] + '-' + languageTagParts[1];
+
+        // try to match language tag in language-script / language-region format with full language tag in i18n file
+        if (ALL_LANGUAGES[browserLanguage]) {
+            return browserLanguage;
+        }
+
+        // try to match language tag in language-script / language-region format with language alias tags in i18n file
+        alternativeLanguage = getLanguageKeyFromLanguageAlias(browserLanguage);
+
+        if (alternativeLanguage && ALL_LANGUAGES[alternativeLanguage]) {
+            return alternativeLanguage;
+        }
+    }
+
+    // fallback to use marco language tag
+    if (languageTagParts.length > 1) {
+        browserLanguage = languageTagParts[0] as string;
+
+        // try to match marco language tag with full language tag in i18n file
+        if (ALL_LANGUAGES[browserLanguage]) {
+            return browserLanguage;
+        }
+
+        // try to match marco language tag with language alias tags in i18n file
+        alternativeLanguage = getLanguageKeyFromLanguageAlias(browserLanguage);
+
+        if (alternativeLanguage && ALL_LANGUAGES[alternativeLanguage]) {
+            return alternativeLanguage;
+        }
+    }
+
+    // fallback to match marco language tag with marco language tag in i18n file
+    alternativeLanguage = getLanguageKeyFromMarcoLanguageTag(browserLanguage);
+
+    if (alternativeLanguage && ALL_LANGUAGES[alternativeLanguage]) {
+        return alternativeLanguage;
+    }
+
+    // fallback to use the default language
+    return DEFAULT_LANGUAGE;
+}
+
+function getLanguageKeyFromLanguageAlias(alias: string): string | null {
+    for (const [languageKey, languageInfo] of entries(ALL_LANGUAGES)) {
+        if (languageKey.toLowerCase() === alias.toLowerCase()) {
+            return languageKey;
+        }
+
+        const aliases = languageInfo.aliases;
+
+        if (!aliases || aliases.length < 1) {
+            continue;
+        }
+
+        for (const aliasName of aliases) {
+            if (aliasName.toLowerCase() === alias.toLowerCase()) {
+                return languageKey;
+            }
+        }
+    }
+
+    return null;
+}
+
+function getLanguageKeyFromMarcoLanguageTag(languageTag: string): string | null {
+    for (const languageKey of keys(ALL_LANGUAGES)) {
+        if (languageKey.indexOf('-') < 0) {
+            continue;
+        }
+
+        const marcoLanguageTag = languageKey.split('-')[0] as string;
+
+        if (marcoLanguageTag.toLowerCase() === languageTag.toLowerCase()) {
+            return languageKey;
+        }
+    }
+
+    return null;
+}
+
+function getInitialLanguageKey(): string {
+    const userInfo = getCurrentUserInfo();
+
+    if (userInfo && userInfo.language && ALL_LANGUAGES[userInfo.language]) {
+        return userInfo.language;
+    }
+
+    const sessionLanguageKey = getSessionCurrentLanguageKey();
+
+    if (sessionLanguageKey && ALL_LANGUAGES[sessionLanguageKey]) {
+        return sessionLanguageKey;
+    }
+
+    return getDefaultLanguage();
+}
+
 function parsePreviewMessages(json: string): PreviewLanguageMessages {
     const value: unknown = JSON.parse(json.replace(/^\uFEFF/, ''));
 
@@ -343,37 +473,53 @@ function parsePreviewMessages(json: string): PreviewLanguageMessages {
     return value;
 }
 
-export function getI18nOptions(): object {
+async function getEffectiveLocaleMessages(languageKey: string): Promise<object> {
+    let messages = await loadLocaleContent(languageKey);
+
+    if (isLanguagePreviewEnabled()) {
+        const preview = getSessionLanguagePreview(languageKey);
+
+        if (preview && preview.data && preview.textDirection) {
+            try {
+                messages = parsePreviewMessages(preview.data);
+                allLanguageActualRtlSetting[languageKey] = preview.textDirection === TextDirection.RTL;
+                previewedLanguages[languageKey] = true;
+            } catch (ex) {
+                logger.warn(`failed to restore language preview for ${languageKey}`, ex);
+            }
+        }
+    }
+
+    return messages;
+}
+
+const ensuredLocaleMessages = new Set<string>();
+let languageTaskQueue: Promise<unknown> = Promise.resolve();
+
+function queueLanguageTask<T>(task: () => Promise<T>): Promise<T> {
+    const result = languageTaskQueue.then(task, task);
+    languageTaskQueue = result.then(() => undefined, () => undefined);
+    return result;
+}
+
+export async function getI18nOptions(): Promise<object> {
+    const initialLanguage = getInitialLanguageKey();
+    const languageKeys = [DEFAULT_LANGUAGE];
+
+    if (initialLanguage !== DEFAULT_LANGUAGE) {
+        languageKeys.push(initialLanguage);
+    }
+
+    const messageEntries = await Promise.all(languageKeys.map(async languageKey => {
+        return [languageKey, await getEffectiveLocaleMessages(languageKey)] as const;
+    }));
+
     return {
         legacy: false,
-        locale: DEFAULT_LANGUAGE,
+        locale: initialLanguage,
         fallbackLocale: DEFAULT_LANGUAGE,
         formatFallbackMessages: true,
-        messages: (function () {
-            const messages: Record<string, object> = {};
-
-            for (const [languageKey, languageInfo] of entries(ALL_LANGUAGES)) {
-                messages[languageKey] = languageInfo.content;
-
-                if (!isLanguagePreviewEnabled()) {
-                    continue;
-                }
-
-                const preview = getSessionLanguagePreview(languageKey);
-
-                if (preview && preview.data && preview.textDirection) {
-                    try {
-                        messages[languageKey] = parsePreviewMessages(preview.data);
-                        allLanguageActualRtlSetting[languageKey] = preview.textDirection === TextDirection.RTL;
-                        previewedLanguages[languageKey] = true;
-                    } catch (ex) {
-                        logger.warn(`failed to restore language preview for ${languageKey}`, ex);
-                    }
-                }
-            }
-
-            return messages;
-        })()
+        messages: Object.fromEntries(messageEntries)
     };
 }
 
@@ -395,117 +541,30 @@ export function useI18n() {
     const exchangeRatesStore = useExchangeRatesStore();
 
     // private functions
+    function applyLocaleMessages(languageKey: string): Promise<object> {
+        return getEffectiveLocaleMessages(languageKey).then(messages => {
+            setLocaleMessage(languageKey, messages);
+            return messages;
+        });
+    }
+
+    function ensureLocaleMessagesLoaded(languageKey: string): void {
+        if (!ALL_LANGUAGES[languageKey] || ensuredLocaleMessages.has(languageKey)) {
+            return;
+        }
+
+        ensuredLocaleMessages.add(languageKey);
+
+        void getEffectiveLocaleMessages(languageKey).then(messages => {
+            setLocaleMessage(languageKey, messages);
+        }).catch(error => {
+            ensuredLocaleMessages.delete(languageKey);
+            logger.warn(`failed to load messages for ${languageKey}`, error);
+        });
+    }
+
     function getLanguageDisplayName(languageName: string): string {
         return t(`language.${languageName}`);
-    }
-
-    function getDefaultLanguage(): string {
-        if (!window || !window.navigator) {
-            return DEFAULT_LANGUAGE;
-        }
-
-        let browserLanguage = window.navigator.browserLanguage || window.navigator.language;
-
-        if (!browserLanguage) {
-            return DEFAULT_LANGUAGE;
-        }
-
-        // try to match the full browser language tag with full language tag in i18n file
-        if (ALL_LANGUAGES[browserLanguage]) {
-            return browserLanguage;
-        }
-
-        // try to match the full browser language tag with language alias tags in i18n file
-        let alternativeLanguage = getLanguageKeyFromLanguageAlias(browserLanguage);
-
-        if (alternativeLanguage && ALL_LANGUAGES[alternativeLanguage]) {
-            return alternativeLanguage;
-        }
-
-        const languageTagParts = browserLanguage.split('-');
-
-        // maybe browser language is language-script-region format
-        if (languageTagParts.length > 2) {
-            // fallback to use language tag with language-script / language-region format
-            browserLanguage = languageTagParts[0] + '-' + languageTagParts[1];
-
-            // try to match language tag in language-script / language-region format with full language tag in i18n file
-            if (ALL_LANGUAGES[browserLanguage]) {
-                return browserLanguage;
-            }
-
-            // try to match language tag in language-script / language-region format with language alias tags in i18n file
-            alternativeLanguage = getLanguageKeyFromLanguageAlias(browserLanguage);
-
-            if (alternativeLanguage && ALL_LANGUAGES[alternativeLanguage]) {
-                return alternativeLanguage;
-            }
-        }
-
-        // fallback to use marco language tag
-        if (languageTagParts.length > 1) {
-            browserLanguage = languageTagParts[0] as string;
-
-            // try to match marco language tag with full language tag in i18n file
-            if (ALL_LANGUAGES[browserLanguage]) {
-                return browserLanguage;
-            }
-
-            // try to match marco language tag with language alias tags in i18n file
-            alternativeLanguage = getLanguageKeyFromLanguageAlias(browserLanguage);
-
-            if (alternativeLanguage && ALL_LANGUAGES[alternativeLanguage]) {
-                return alternativeLanguage;
-            }
-        }
-
-        // fallback to match marco language tag with marco language tag in i18n file
-        alternativeLanguage = getLanguageKeyFromMarcoLanguageTag(browserLanguage);
-
-        if (alternativeLanguage && ALL_LANGUAGES[alternativeLanguage]) {
-            return alternativeLanguage;
-        }
-
-        // fallback to use the default language
-        return DEFAULT_LANGUAGE;
-    }
-
-    function getLanguageKeyFromLanguageAlias(alias: string): string | null {
-        for (const [languageKey, languageInfo] of entries(ALL_LANGUAGES)) {
-            if (languageKey.toLowerCase() === alias.toLowerCase()) {
-                return languageKey;
-            }
-
-            const aliases = languageInfo.aliases;
-
-            if (!aliases || aliases.length < 1) {
-                continue;
-            }
-
-            for (const aliasName of aliases) {
-                if (aliasName.toLowerCase() === alias.toLowerCase()) {
-                    return languageKey;
-                }
-            }
-        }
-
-        return null;
-    }
-
-    function getLanguageKeyFromMarcoLanguageTag(languageTag: string): string | null {
-        for (const languageKey of keys(ALL_LANGUAGES)) {
-            if (languageKey.indexOf('-') < 0) {
-                continue;
-            }
-
-            const marcoLanguageTag = languageKey.split('-')[0] as string;
-
-            if (marcoLanguageTag.toLowerCase() === languageTag.toLowerCase()) {
-                return languageKey;
-            }
-        }
-
-        return null;
     }
 
     function getLocalizedError(error: ErrorResponse): LocalizedError {
@@ -1648,6 +1707,8 @@ export function useI18n() {
     }
 
     function getAllTransactionDefaultCategories(categoryType: 0 | CategoryType, locale: string): Record<string, LocalizedPresetCategory[]> {
+        ensureLocaleMessagesLoaded(locale);
+
         const allCategories: Record<string, LocalizedPresetCategory[]> = {};
         const categoryTypes: CategoryType[] = [];
 
@@ -1773,9 +1834,11 @@ export function useI18n() {
                             documentAnchor = t(`document.anchor.export_and_import.${fileType.document.anchor}`);
                         } else if (SUPPORTED_DOCUMENT_LANGUAGES_FOR_IMPORT_FILE[documentLanguage]) {
                             documentLanguage = SUPPORTED_DOCUMENT_LANGUAGES_FOR_IMPORT_FILE[documentLanguage] as string;
+                            ensureLocaleMessagesLoaded(documentLanguage);
                             documentAnchor = t(`document.anchor.export_and_import.${fileType.document.anchor}`, {}, { locale: documentLanguage });
                         } else {
                             documentLanguage = DEFAULT_DOCUMENT_LANGUAGE_FOR_IMPORT_FILE;
+                            ensureLocaleMessagesLoaded(documentLanguage);
                             documentAnchor = t(`document.anchor.export_and_import.${fileType.document.anchor}`, {}, { locale: documentLanguage });
                         }
                     } else if (isString(fileType.document.supportMultiLanguages) && ALL_LANGUAGES[fileType.document.supportMultiLanguages]) {
@@ -2721,7 +2784,11 @@ function parse(row, index) {
 }`;
     }
 
-    function setLanguage(languageKey: string | null, force?: boolean): LocaleDefaultSettings | null {
+    function setLanguage(languageKey: string | null, force?: boolean): Promise<LocaleDefaultSettings | null> {
+        return queueLanguageTask(() => applyLanguage(languageKey, force));
+    }
+
+    async function applyLanguage(languageKey: string | null, force?: boolean): Promise<LocaleDefaultSettings | null> {
         if (!languageKey) {
             languageKey = getDefaultLanguage();
             logger.info(`No specified language, use browser default language ${languageKey}`);
@@ -2738,6 +2805,8 @@ function parse(row, index) {
             logger.info(`Current locale is already ${languageKey}`);
             return null;
         }
+
+        await applyLocaleMessages(languageKey);
 
         logger.info(`Apply current language to ${languageKey}`);
 
@@ -2815,7 +2884,7 @@ function parse(row, index) {
         return !!previewedLanguages[languageKey];
     }
 
-    function previewLanguage(json: string, textDirection: TextDirection): void {
+    async function previewLanguage(json: string, textDirection: TextDirection): Promise<void> {
         const messages: PreviewLanguageMessages = parsePreviewMessages(json);
         setSessionLanguagePreview(locale.value, {
             data: json,
@@ -2824,10 +2893,10 @@ function parse(row, index) {
         setLocaleMessage(locale.value, messages);
         allLanguageActualRtlSetting[locale.value] = textDirection === TextDirection.RTL;
         previewedLanguages[locale.value] = true;
-        settingsStore.updateLocalizedDefaultSettings(setLanguage(locale.value, true));
+        settingsStore.updateLocalizedDefaultSettings(await setLanguage(locale.value, true));
     }
 
-    function restoreLanguagePreview(): void {
+    async function restoreLanguagePreview(): Promise<void> {
         const languageInfo = ALL_LANGUAGES[locale.value];
 
         if (!languageInfo) {
@@ -2835,10 +2904,11 @@ function parse(row, index) {
         }
 
         setSessionLanguagePreview(locale.value, null);
-        setLocaleMessage(locale.value, JSON.parse(JSON.stringify(languageInfo.content)));
+        const messages = await getEffectiveLocaleMessages(locale.value);
+        setLocaleMessage(locale.value, JSON.parse(JSON.stringify(messages)));
         allLanguageActualRtlSetting[locale.value] = languageInfo.textDirection === 'rtl';
         delete previewedLanguages[locale.value];
-        settingsStore.updateLocalizedDefaultSettings(setLanguage(locale.value, true));
+        settingsStore.updateLocalizedDefaultSettings(await setLanguage(locale.value, true));
     }
 
     function setTimeZone(timezone: string): void {
@@ -2849,18 +2919,18 @@ function parse(row, index) {
         }
     }
 
-    function initLocale(lastUserLanguage?: string, timezone?: string): LocaleDefaultSettings | null {
+    async function initLocale(lastUserLanguage?: string, timezone?: string): Promise<LocaleDefaultSettings | null> {
         const sessionLanguageKey: string = getSessionCurrentLanguageKey();
         let localeDefaultSettings: LocaleDefaultSettings | null = null;
 
         if (lastUserLanguage && getLanguageInfo(lastUserLanguage)) {
             logger.info(`Last user language is ${lastUserLanguage}`);
-            localeDefaultSettings = setLanguage(lastUserLanguage, true);
+            localeDefaultSettings = await setLanguage(lastUserLanguage, true);
         } else if (sessionLanguageKey && getLanguageInfo(sessionLanguageKey)) {
             logger.info(`Session language is ${sessionLanguageKey}`);
-            localeDefaultSettings = setLanguage(sessionLanguageKey, true);
+            localeDefaultSettings = await setLanguage(sessionLanguageKey, true);
         } else {
-            localeDefaultSettings = setLanguage(null, true);
+            localeDefaultSettings = await setLanguage(null, true);
         }
 
         if (timezone) {

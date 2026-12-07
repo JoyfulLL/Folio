@@ -49,24 +49,25 @@ export function useSignupPageBase() {
 
             user.value.language = value;
 
-            const localeDefaultSettings = setLanguage(value);
-            settingsStore.updateLocalizedDefaultSettings(localeDefaultSettings);
+            void setLanguage(value).then(localeDefaultSettings => {
+                settingsStore.updateLocalizedDefaultSettings(localeDefaultSettings);
 
-            if (isCurrencyDefault) {
-                user.value.defaultCurrency = settingsStore.localeDefaultSettings.currency;
-            }
+                if (isCurrencyDefault) {
+                    user.value.defaultCurrency = settingsStore.localeDefaultSettings.currency;
+                }
 
-            if (isFirstWeekDayDefault) {
-                user.value.firstDayOfWeek = settingsStore.localeDefaultSettings.firstDayOfWeek;
-            }
+                if (isFirstWeekDayDefault) {
+                    user.value.firstDayOfWeek = settingsStore.localeDefaultSettings.firstDayOfWeek;
+                }
 
-            if (isExpenseAmountColorDefault && settingsStore.localeDefaultSettings.preferredExpenseAmountColor) {
-                user.value.expenseAmountColor = settingsStore.localeDefaultSettings.preferredExpenseAmountColor.type;
-            }
+                if (isExpenseAmountColorDefault && settingsStore.localeDefaultSettings.preferredExpenseAmountColor) {
+                    user.value.expenseAmountColor = settingsStore.localeDefaultSettings.preferredExpenseAmountColor.type;
+                }
 
-            if (isIncomeAmountColorDefault && settingsStore.localeDefaultSettings.preferredIncomeAmountColor) {
-                user.value.incomeAmountColor = settingsStore.localeDefaultSettings.preferredIncomeAmountColor.type;
-            }
+                if (isIncomeAmountColorDefault && settingsStore.localeDefaultSettings.preferredIncomeAmountColor) {
+                    user.value.incomeAmountColor = settingsStore.localeDefaultSettings.preferredIncomeAmountColor.type;
+                }
+            });
         },
     });
 
@@ -122,9 +123,9 @@ export function useSignupPageBase() {
         }
     }
 
-    function doAfterSignupSuccess(response: RegisterResponse): void {
+    async function doAfterSignupSuccess(response: RegisterResponse): Promise<void> {
         if (response.user) {
-            const localeDefaultSettings = setLanguage(response.user.language);
+            const localeDefaultSettings = await setLanguage(response.user.language);
             settingsStore.updateLocalizedDefaultSettings(localeDefaultSettings);
 
             setExpenseAndIncomeAmountColor(response.user.expenseAmountColor, response.user.incomeAmountColor);

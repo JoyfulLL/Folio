@@ -47,9 +47,9 @@ export function useLoginPageBase(platform: 'mobile' | 'desktop') {
     const oauth2LoginDisplayName = computed<string>(() => getLocalizedOAuth2LoginText(getOAuth2Provider(), getOIDCCustomDisplayNames()));
     const tips = computed<string>(() => getServerMultiLanguageConfigContent(getLoginPageTips()));
 
-    function doAfterLogin(authResponse: AuthResponse): void {
+    async function doAfterLogin(authResponse: AuthResponse): Promise<void> {
         if (authResponse.user) {
-            const localeDefaultSettings = setLanguage(authResponse.user.language);
+            const localeDefaultSettings = await setLanguage(authResponse.user.language);
             settingsStore.updateLocalizedDefaultSettings(localeDefaultSettings);
 
             setExpenseAndIncomeAmountColor(authResponse.user.expenseAmountColor, authResponse.user.incomeAmountColor);

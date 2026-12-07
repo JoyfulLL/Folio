@@ -399,14 +399,14 @@ function updatePassword(): void {
     rootStore.updateUserProfile({
         password: newPassword.value,
         oldPassword: currentPassword.value
-    }).then(response => {
+    }).then(async response => {
         updatingPassword.value = false;
         currentPassword.value = '';
         newPassword.value = '';
         confirmPassword.value = '';
 
         if (response.user) {
-            const localeDefaultSettings = setLanguage(response.user.language);
+            const localeDefaultSettings = await setLanguage(response.user.language);
             settingsStore.updateLocalizedDefaultSettings(localeDefaultSettings);
         }
 

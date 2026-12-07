@@ -150,7 +150,7 @@ import App from './DesktopApp.vue';
 
 const app = createApp(App);
 const pinia = createPinia();
-const i18n = createI18n(getI18nOptions()) as I18n<Record<string, unknown>, Record<string, unknown>, Record<string, unknown>, string, false>;
+const i18n = createI18n(await getI18nOptions()) as I18n<Record<string, unknown>, Record<string, unknown>, Record<string, unknown>, string, false>;
 const vuetify = createVuetify({
     components: {
         VAlert,
