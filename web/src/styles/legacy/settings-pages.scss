@@ -1,0 +1,31 @@
+/* ------------------------------------------------------------------ */
+/* Settings pages — security, two-factor authentication, data          */
+/* management, application lock, statistics, cloud sync, browser       */
+/* cache, developer tools. Loaded by the page modules that need it.    */
+/* ------------------------------------------------------------------ */
+
+.folio-btn--danger {
+    border-color: transparent;
+    background: rgb(211, 47, 47);
+    color: #fff;
+}
+
+.folio-btn--danger:hover {
+    background: rgb(211, 47, 47);
+    filter: brightness(1.08);
+}
+
+.folio-dialog--narrow {
+    width: min(560px, 100%);
+}
+
+/* 6-digit PIN / passcode boxes -------------------------------------- */
+.folio-input.pin-code-input {
+    width: 48px;
+    flex: 0 0 auto;
+    padding: 0;
+    text-align: center;
+    font-size: 1.125rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+}

@@ -1,0 +1,585 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "./legacy/overview-dashboard.scss";
+@import "./legacy/overview-widget.scss";
+@import "./legacy/layout.scss";
+@import "./legacy/pages.scss";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 10px);
+}
+
+:root {
+  --radius: 0.875rem;
+  --background: oklch(0.977 0.008 84);
+  --foreground: oklch(0.26 0.015 62);
+  --card: oklch(0.995 0.004 84);
+  --card-foreground: oklch(0.26 0.015 62);
+  --primary: oklch(0.67 0.17 47);
+  --primary-foreground: oklch(0.99 0.005 84);
+  --secondary: oklch(0.94 0.012 80);
+  --secondary-foreground: oklch(0.33 0.02 62);
+  --muted: oklch(0.945 0.009 80);
+  --muted-foreground: oklch(0.52 0.015 62);
+  --accent: oklch(0.93 0.03 66);
+  --accent-foreground: oklch(0.33 0.04 50);
+  --destructive: oklch(0.58 0.2 24);
+  --border: oklch(0.89 0.012 76);
+  --input: oklch(0.91 0.01 76);
+  --ring: oklch(0.67 0.17 47);
+
+  /* Original Folio desktop tokens, kept as RGB triplets because the legacy
+     overview stylesheet consumes them via rgb(var(--token)). */
+  --v-theme-primary: 239, 118, 36;
+  --v-theme-on-primary: 255, 255, 255;
+  --v-theme-surface: 255, 255, 255;
+  --v-theme-on-surface: 54, 47, 42;
+  --v-theme-background: 250, 248, 244;
+  --v-theme-on-background: 54, 47, 42;
+  --v-theme-on-default: 54, 47, 42;
+  --v-high-emphasis-opacity: 1;
+  --v-medium-emphasis-opacity: 0.6;
+  --v-border-color: 54, 47, 42;
+  --v-border-opacity: 0.12;
+  --v-tabs-height: 48px;
+  --v-disabled-opacity: 0.38;
+  --ebk-border: 54, 47, 42;
+  --ebk-surface: 255, 255, 255;
+  --ebk-surface-muted: 248, 247, 245;
+  --ebk-surface-raised: 255, 255, 255;
+  --ebk-primary-color: 239, 118, 36;
+  --ebk-shadow-color: 68, 48, 34;
+  --ebk-sidebar-width: 16rem;
+  --ebk-space-1: 0.25rem;
+  --ebk-space-2: 0.5rem;
+  --ebk-space-3: 0.75rem;
+  --ebk-space-4: 1rem;
+  --ebk-space-5: 1.25rem;
+  --ebk-space-6: 1.5rem;
+  --ebk-transition-fast: 150ms ease;
+  --ebk-transition-base: 200ms cubic-bezier(0.2, 0, 0, 1);
+  --ebk-shadow-sm: 0 1px 2px rgba(var(--ebk-shadow-color), 0.05), 0 3px 10px rgba(var(--ebk-shadow-color), 0.035);
+  --ebk-shadow-md: 0 7px 24px rgba(var(--ebk-shadow-color), 0.1);
+  --ebk-shadow-lg: 0 16px 44px rgba(var(--ebk-shadow-color), 0.16);
+  --ebk-glass-highlight: rgba(255, 255, 255, 0.55);
+  --ebk-glass-highlight-soft: rgba(255, 255, 255, 0.28);
+  --ebk-glass-veil: rgba(255, 255, 255, 0.42);
+  --ebk-radius-sm: 0.375rem;
+  --ebk-radius-md: 0.625rem;
+  --ebk-radius-lg: 0.75rem;
+  --ebk-radius-xl: 1rem;
+  --ebk-navbar-height: 64px;
+  --ebk-page-gutter: 0.875rem;
+  --ebk-amount-color-green: 0, 150, 136;
+  --ebk-amount-color-red: 212, 63, 63;
+}
+
+.dark {
+  --background: oklch(0.185 0.012 66);
+  --foreground: oklch(0.93 0.008 84);
+  --card: oklch(0.225 0.014 66);
+  --card-foreground: oklch(0.93 0.008 84);
+  --primary: oklch(0.72 0.16 50);
+  --primary-foreground: oklch(0.16 0.01 60);
+  --secondary: oklch(0.27 0.015 66);
+  --secondary-foreground: oklch(0.9 0.008 84);
+  --muted: oklch(0.26 0.014 66);
+  --muted-foreground: oklch(0.68 0.012 76);
+  --accent: oklch(0.3 0.04 56);
+  --accent-foreground: oklch(0.92 0.02 70);
+  --destructive: oklch(0.65 0.19 26);
+  --border: oklch(0.31 0.015 66);
+  --input: oklch(0.33 0.015 66);
+  --ring: oklch(0.72 0.16 50);
+
+  --v-theme-primary: 245, 140, 66;
+  --v-theme-on-primary: 30, 22, 16;
+  --v-theme-surface: 39, 36, 33;
+  --v-theme-on-surface: 236, 226, 217;
+  --v-theme-background: 26, 24, 22;
+  --v-theme-on-background: 236, 226, 217;
+  --v-theme-on-default: 236, 226, 217;
+  --v-border-color: 236, 226, 217;
+  --ebk-border: 236, 226, 217;
+  --ebk-surface: 28, 26, 24;
+  --ebk-surface-muted: 35, 32, 29;
+  --ebk-surface-raised: 39, 36, 33;
+  --ebk-primary-color: 245, 140, 66;
+  --ebk-shadow-color: 0, 0, 0;
+  --ebk-glass-highlight: rgba(255, 255, 255, 0.1);
+  --ebk-glass-highlight-soft: rgba(255, 255, 255, 0.05);
+  --ebk-glass-veil: rgba(255, 255, 255, 0.06);
+  --ebk-amount-color-green: 38, 166, 154;
+  --ebk-amount-color-red: 224, 96, 96;
+}
+
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* The backdrop the glass refracts: warm light blobs on cream, embers on near-black. */
+.folio-wallpaper {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  background: var(--background);
+}
+
+.folio-wallpaper::before,
+.folio-wallpaper::after {
+  content: '';
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(72px);
+  opacity: 0.7;
+}
+
+.folio-wallpaper::before {
+  width: 42vw;
+  height: 42vw;
+  left: -8vw;
+  top: -10vw;
+  background: radial-gradient(circle, oklch(0.82 0.13 60 / 0.9), transparent 68%);
+}
+
+.folio-wallpaper::after {
+  width: 38vw;
+  height: 38vw;
+  right: -6vw;
+  bottom: -12vw;
+  background: radial-gradient(circle, oklch(0.8 0.1 25 / 0.75), transparent 70%);
+}
+
+.dark .folio-wallpaper::before {
+  background: radial-gradient(circle, oklch(0.5 0.14 55 / 0.8), transparent 68%);
+  opacity: 0.4;
+}
+
+.dark .folio-wallpaper::after {
+  background: radial-gradient(circle, oklch(0.42 0.11 28 / 0.7), transparent 70%);
+  opacity: 0.35;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .folio-wallpaper::before,
+  .folio-wallpaper::after {
+    animation: none;
+  }
+}
+
+/* Sidebar pages: glass sidebar over the same fixed wallpaper. The scroll-driven
+   repaints of the glass engine are avoided here by keeping the backdrop fixed. */
+.layout-vertical-nav {
+  background:
+    linear-gradient(180deg, rgba(var(--v-theme-primary), 0.055), transparent 13rem),
+    rgba(var(--ebk-surface), 0.74);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  backdrop-filter: blur(24px) saturate(150%);
+}
+
+.folio-nav-btn.folio-sidebar-toggle {
+  display: none;
+}
+
+@media (max-width: 1144px) {
+  .folio-nav-btn.folio-sidebar-toggle {
+    display: inline-flex;
+  }
+}
+
+.text-body-large {
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.text-body-small {
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.smaller {
+  font-size: 0.8em;
+}
+
+.text-default {
+  color: inherit;
+}
+
+/* ------------------------------------------------------------------ */
+/* Vuetify typography / helper classes used by the ported overview UI  */
+/* ------------------------------------------------------------------ */
+.text-headline-small {
+  font-size: 1.5rem;
+  line-height: 1.4;
+  letter-spacing: 0;
+}
+
+.text-title-large {
+  font-size: 1.375rem;
+  line-height: 1.35;
+}
+
+.text-title-small {
+  font-size: 1rem;
+  line-height: 1.4;
+}
+
+.text-body-medium {
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.text-medium-emphasis {
+  opacity: 0.6;
+}
+
+.text-no-wrap {
+  white-space: nowrap;
+}
+
+.text-truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.font-weight-bold {
+  font-weight: 700;
+}
+
+.font-weight-medium {
+  font-weight: 500;
+}
+
+.text-primary {
+  color: rgb(var(--v-theme-primary));
+}
+
+.text-income {
+  color: rgb(var(--ebk-amount-color-green));
+}
+
+.text-expense {
+  color: rgb(var(--ebk-amount-color-red));
+}
+
+.bg-income {
+  background-color: rgb(var(--ebk-amount-color-green));
+}
+
+.bg-expense {
+  background-color: rgb(var(--ebk-amount-color-red));
+}
+
+/* ------------------------------------------------------------------ */
+/* App shell (original top navbar, no sidebar)                         */
+/* ------------------------------------------------------------------ */
+.folio-app {
+  display: flex;
+  min-height: 100dvh;
+  flex-direction: column;
+}
+
+.folio-page {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: var(--ebk-page-gutter);
+}
+
+.folio-navbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--ebk-navbar-height);
+  padding-inline: 16px;
+  border-bottom: 1px solid rgba(var(--ebk-border), 0.08);
+  background: rgba(var(--ebk-surface), 0.72);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+}
+
+.folio-navbar__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-inline-end: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.folio-navbar__nav {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.folio-navbar__nav::-webkit-scrollbar {
+  display: none;
+}
+
+.folio-navbar__title {
+  font-size: 1.25rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.folio-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid rgba(var(--ebk-border), 0.1);
+  border-radius: 9999px;
+  background-color: var(--ebk-glass-veil);
+  background-image: linear-gradient(180deg, var(--ebk-glass-highlight), transparent 46%);
+  box-shadow: inset 0 1px 0 var(--ebk-glass-highlight-soft);
+  color: rgba(var(--v-theme-on-surface), 0.66);
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.folio-nav-btn:hover {
+  background-color: rgba(var(--v-theme-on-surface), 0.08);
+  color: rgb(var(--v-theme-on-surface));
+}
+
+.folio-nav-btn--active {
+  color: rgb(var(--v-theme-primary));
+}
+
+.folio-nav-add {
+  background-color: rgb(var(--v-theme-primary));
+  background-image: linear-gradient(180deg, var(--ebk-glass-highlight), transparent 46%);
+  box-shadow: var(--ebk-shadow-sm), inset 0 -6px 12px rgba(0, 0, 0, 0.12);
+  color: #fff;
+}
+
+.folio-nav-add:hover {
+  background-color: rgb(var(--v-theme-primary));
+  color: #fff;
+  filter: brightness(1.06);
+}
+
+/* ------------------------------------------------------------------ */
+/* Overview widget helpers                                             */
+/* ------------------------------------------------------------------ */
+.overview-widget--flush-body .overview-widget__body {
+  padding: 0;
+  overflow: hidden;
+}
+
+.transaction-calendar-heatmap-body {
+  display: flex;
+}
+
+.transaction-calendar-heatmap-chart {
+  width: 100%;
+  min-height: 0;
+  flex: 1 1 auto;
+  margin-top: 10px;
+}
+
+.chart-pointer {
+  display: inline-block;
+  width: 0.625rem;
+  height: 0.625rem;
+  margin-inline-end: 0.3125rem;
+  border-radius: 999px;
+}
+
+.icon-btn {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  background: transparent;
+  color: rgba(var(--v-theme-on-surface), 0.6);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.icon-btn:hover {
+  border-color: rgba(var(--ebk-border), 0.12);
+  background-color: var(--ebk-glass-veil);
+  background-image: linear-gradient(180deg, var(--ebk-glass-highlight), transparent 46%);
+}
+
+.monthly-details-btn {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding-inline: 14px;
+  border: 1px solid rgba(var(--ebk-border), 0.08);
+  border-radius: var(--ebk-radius-md);
+  background-color: rgba(var(--v-theme-primary), 0.12);
+  background-image: linear-gradient(180deg, var(--ebk-glass-highlight), transparent 46%);
+  box-shadow: inset 0 1px 0 var(--ebk-glass-highlight-soft);
+  color: rgb(var(--v-theme-primary));
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-decoration: none;
+  transition: background-color 0.15s ease;
+}
+
+.monthly-details-btn:hover {
+  background-color: rgba(var(--v-theme-primary), 0.2);
+}
+
+.metric-avatar {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--ebk-radius-md);
+}
+
+.folio-ranking-progress {
+  flex: 1 1 auto;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 9999px;
+  background-color: rgba(var(--v-theme-on-surface), 0.1);
+}
+
+.folio-ranking-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.ranking-list-item {
+  display: block;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.ranking-amount {
+  flex: 0 0 auto;
+  opacity: 0.8;
+}
+
+.ranking-percent {
+  flex: 0 0 auto;
+  margin-inline-start: 6px;
+  font-size: 0.75rem;
+  opacity: 0.7;
+}
+
+/* ------------------------------------------------------------------ */
+/* Transaction calendar (custom month grid)                            */
+/* ------------------------------------------------------------------ */
+.folio-calendar {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  padding: 2px 14px 12px;
+}
+
+.folio-calendar__weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  padding: 6px 0;
+  color: rgba(var(--v-theme-on-surface), 0.55);
+  font-size: 0.72rem;
+  text-align: center;
+}
+
+.folio-calendar__grid {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 2px;
+}
+
+.folio-calendar__cell {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: rgba(var(--v-theme-on-surface), 0.82);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.folio-calendar__cell--muted {
+  color: rgba(var(--v-theme-on-surface), 0.32);
+}
+
+.folio-calendar__cell--today {
+  background-color: rgba(var(--v-theme-primary), 0.16);
+  color: rgb(var(--v-theme-primary));
+  font-weight: 700;
+}
+
+.folio-calendar__dots {
+  display: flex;
+  height: 4px;
+  align-items: center;
+  gap: 2px;
+}
+
+.folio-calendar__dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 9999px;
+}

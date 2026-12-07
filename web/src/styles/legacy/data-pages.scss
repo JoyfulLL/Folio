@@ -1,0 +1,234 @@
+/* ------------------------------------------------------------------ */
+/* Basis data pages (features/data)                                     */
+/* Categories, tags, templates, schedules, import presets, custom      */
+/* icons, exchange rates                                               */
+/* ------------------------------------------------------------------ */
+
+/* Category color palette. Colors travel as CSS classes (no inline     */
+/* styles); consumers compose e.g. `folio-item-icon data-color-icon    */
+/* data-color-3`.                                                      */
+.data-color-1 { --data-color: #e07a3f; }
+.data-color-2 { --data-color: #4f8fbf; }
+.data-color-3 { --data-color: #d9a036; }
+.data-color-4 { --data-color: #7c8bd1; }
+.data-color-5 { --data-color: #3ba191; }
+.data-color-6 { --data-color: #c46b8e; }
+.data-color-7 { --data-color: #b3652c; }
+.data-color-8 { --data-color: #8a7cc4; }
+.data-color-9 { --data-color: #5f9ea0; }
+.data-color-10 { --data-color: #e05c5c; }
+
+.data-color-icon {
+    background: color-mix(in srgb, var(--data-color, #8a8178) 16%, transparent);
+    color: var(--data-color, #8a8178);
+}
+
+/* Narrow form dialogs ------------------------------------------------ */
+.data-dialog {
+    width: min(560px, 100%);
+}
+
+.data-confirm-message {
+    margin: 0;
+    padding: 6px 0 10px;
+    color: rgba(var(--v-theme-on-surface), 0.8);
+    font-size: 0.9375rem;
+    line-height: 1.6;
+}
+
+/* Grouped lists (categories) ----------------------------------------- */
+.data-group {
+    padding: 0 18px 16px;
+}
+
+.data-group__title {
+    padding: 12px 2px 6px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: rgba(var(--v-theme-on-surface), 0.58);
+}
+
+/* Color swatch picker ------------------------------------------------ */
+.data-swatch {
+    position: relative;
+    display: inline-flex;
+    width: 30px;
+    height: 30px;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 2px solid transparent;
+    border-radius: 9999px;
+    background: var(--data-color, #8a8178);
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+    color: #fff;
+    cursor: pointer;
+    transition: transform var(--ebk-transition-fast), border-color var(--ebk-transition-fast);
+}
+
+.data-swatch:hover {
+    transform: scale(1.1);
+}
+
+.data-swatch--active {
+    border-color: rgba(var(--v-theme-on-surface), 0.75);
+}
+
+/* Icon picker --------------------------------------------------------- */
+.data-icon-pick {
+    display: inline-flex;
+    width: 36px;
+    height: 36px;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 1px solid rgba(var(--ebk-border), 0.2);
+    border-radius: var(--ebk-radius-md);
+    background: rgba(var(--ebk-surface), 0.55);
+    color: rgba(var(--v-theme-on-surface), 0.7);
+    cursor: pointer;
+    transition: border-color var(--ebk-transition-fast), background-color var(--ebk-transition-fast), color var(--ebk-transition-fast);
+}
+
+.data-icon-pick:hover {
+    border-color: rgb(var(--v-theme-primary));
+    color: rgb(var(--v-theme-primary));
+}
+
+.data-icon-pick--active {
+    border-color: rgb(var(--v-theme-primary));
+    background: rgba(var(--v-theme-primary), 0.12);
+    color: rgb(var(--v-theme-primary));
+}
+
+/* Custom icon grid ---------------------------------------------------- */
+.data-icon-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    gap: 12px;
+    padding: 0 18px 18px;
+}
+
+.data-icon-tile {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 14px 10px 12px;
+    border: 1px solid rgba(var(--ebk-border), 0.08);
+    border-radius: var(--ebk-radius-lg);
+    background: rgba(var(--ebk-surface), 0.55);
+    box-shadow: var(--ebk-shadow-sm);
+}
+
+.data-icon-tile__preview {
+    display: flex;
+    width: 56px;
+    height: 56px;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--ebk-radius-md);
+    background: rgba(var(--v-theme-on-surface), 0.05);
+    color: rgb(var(--v-theme-primary));
+    overflow: hidden;
+}
+
+.data-icon-tile__preview img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.data-icon-tile__name {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 0.75rem;
+    line-height: 1.4;
+    color: rgba(var(--v-theme-on-surface), 0.65);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.data-icon-tile__delete {
+    position: absolute;
+    top: 6px;
+    inset-inline-end: 6px;
+    display: flex;
+    width: 28px;
+    height: 28px;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 9999px;
+    background: rgba(0, 0, 0, 0.55);
+    color: #fff;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity var(--ebk-transition-fast);
+}
+
+.data-icon-tile:hover .data-icon-tile__delete,
+.data-icon-tile__delete:focus-visible {
+    opacity: 1;
+}
+
+/* Exchange rate meta row --------------------------------------------- */
+.data-rate-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 18px;
+    padding: 2px 18px 10px;
+}
+
+.data-rate-caption {
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: rgba(var(--v-theme-on-surface), 0.55);
+}
+
+/* Table cells ---------------------------------------------------------- */
+.data-cell-icon {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.data-cell-main {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.data-cell-sub {
+    font-size: 0.75rem;
+    line-height: 1.4;
+    color: rgba(var(--v-theme-on-surface), 0.5);
+}
+
+.folio-table .data-col-actions {
+    text-align: end;
+}
+
+.data-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 2px;
+}
+
+.folio-table .data-col-num {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Muted status chip (hidden tags) ------------------------------------- */
+.data-chip--hidden {
+    background: rgba(var(--v-theme-on-surface), 0.05);
+    color: rgba(var(--v-theme-on-surface), 0.5);
+}
