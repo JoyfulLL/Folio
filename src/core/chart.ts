@@ -14,7 +14,7 @@ export enum TransactionCalendarHeatmapOutlierColorMode {
 }
 
 export interface HeatmapColors {
-    scale: string[];
+    levels: string[];
     emptyCell: string;
     cellBorder: string;
     axisLabel: string;
@@ -22,23 +22,73 @@ export interface HeatmapColors {
 }
 
 const DARK_HEATMAP_COLORS: HeatmapColors = {
-    scale: [ '#2c3a44', '#3f6970', '#5c9a8c', '#8fc7ad' ],
-    emptyCell: '#1f242b',
-    cellBorder: '#333a45',
-    axisLabel: '#98a1af',
-    outlier: '#d7a15c'
+    levels: [ '#79503f', '#a4694c', '#cc9068', '#f0bd99' ],
+    emptyCell: '#2a2420',
+    cellBorder: '#17130f',
+    axisLabel: '#a8998c',
+    outlier: '#5bb8c4'
 };
 
 const LIGHT_HEATMAP_COLORS: HeatmapColors = {
-    scale: [ '#f3f7f7', '#d9e9e5', '#a8cbc0', '#5f9e8d' ],
-    emptyCell: '#ffffff',
-    cellBorder: '#dfe5ec',
-    axisLabel: '#667085',
-    outlier: '#c98645'
+    levels: [ '#fae9df', '#f5d1b9', '#ecb08a', '#dd9064' ],
+    emptyCell: '#f1ece5',
+    cellBorder: '#ffffff',
+    axisLabel: '#6f6055',
+    outlier: '#2f7f8c'
 };
 
 export function getHeatmapColors(isDarkMode: boolean): HeatmapColors {
     return isDarkMode ? DARK_HEATMAP_COLORS : LIGHT_HEATMAP_COLORS;
+}
+
+export interface HeatmapLevelThresholds {
+    min: number;
+    q1: number;
+    q2: number;
+    q3: number;
+    max: number;
+}
+
+export interface HeatmapVisualMapPiece {
+    gte: number;
+    lt?: number;
+    lte?: number;
+    color: string;
+}
+
+export function getHeatmapLevelThresholds(values: number[]): HeatmapLevelThresholds {
+    if (!values.length) {
+        return { min: 0, q1: 0, q2: 0, q3: 0, max: 0 };
+    }
+
+    const sortedValues = [...values].sort((a, b) => a - b);
+
+    function valueAtQuantile(quantile: number): number {
+        const position: number = (sortedValues.length - 1) * quantile;
+        const lowerIndex: number = Math.floor(position);
+        const upperIndex: number = Math.ceil(position);
+        const lowerValue: number = sortedValues[lowerIndex] ?? 0;
+        const upperValue: number = sortedValues[upperIndex] ?? lowerValue;
+
+        return lowerValue + (upperValue - lowerValue) * (position - lowerIndex);
+    }
+
+    return {
+        min: sortedValues[0] ?? 0,
+        q1: valueAtQuantile(0.25),
+        q2: valueAtQuantile(0.5),
+        q3: valueAtQuantile(0.75),
+        max: sortedValues[sortedValues.length - 1] ?? 0
+    };
+}
+
+export function getHeatmapVisualMapPieces(thresholds: HeatmapLevelThresholds, colors: HeatmapColors): HeatmapVisualMapPiece[] {
+    return [
+        { gte: thresholds.min, lt: thresholds.q1, color: colors.levels[0] ?? '' },
+        { gte: thresholds.q1, lt: thresholds.q2, color: colors.levels[1] ?? '' },
+        { gte: thresholds.q2, lt: thresholds.q3, color: colors.levels[2] ?? '' },
+        { gte: thresholds.q3, lte: thresholds.max, color: colors.levels[3] ?? '' }
+    ];
 }
 
 export interface CategoricalChartSourceDataItem {

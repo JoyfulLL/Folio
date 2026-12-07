@@ -23,6 +23,9 @@ import {
     type CalendarChartSourceDataItem,
     ChartValueType,
     getHeatmapColors,
+    getHeatmapLevelThresholds,
+    getHeatmapVisualMapPieces,
+    type HeatmapLevelThresholds,
     TransactionCalendarHeatmapOutlierColorMode
 } from '@/core/chart.ts';
 import { DISPLAY_HIDDEN_AMOUNT } from '@/consts/numeral.ts';
@@ -181,9 +184,20 @@ const heatMapData = computed<HeatMapData>(() => {
     };
 });
 
-const chartOptions = computed<object>(() => {
-    const outlierThreshold = heatMapData.value.outlierThreshold?.toDoubleNumber();
+const heatMapLevelThresholds = computed<HeatmapLevelThresholds>(() => {
+    const outlierThreshold: number | undefined = heatMapData.value.outlierThreshold?.toDoubleNumber();
+    const values: number[] = [];
 
+    for (const item of heatMapData.value.data) {
+        if (!isNumber(outlierThreshold) || item[1] <= outlierThreshold) {
+            values.push(item[1]);
+        }
+    }
+
+    return getHeatmapLevelThresholds(values);
+});
+
+const chartOptions = computed<object>(() => {
     return {
         tooltip: {
             backgroundColor: isDarkMode.value ? '#333' : '#fff',
@@ -213,13 +227,12 @@ const chartOptions = computed<object>(() => {
             }
         },
         visualMap: {
+            type: 'piecewise',
             show: false,
-            min: isNumber(outlierThreshold) && outlierThreshold < heatMapData.value.minValue.toDoubleNumber() ? outlierThreshold - 1 : heatMapData.value.minValue.toDoubleNumber(),
-            max: outlierThreshold ?? heatMapData.value.maxValue.toDoubleNumber(),
-            unboundedRange: !isNumber(outlierThreshold),
-            inRange: {
-                color: heatmapColors.value.scale
-            },
+            min: heatMapLevelThresholds.value.min,
+            max: heatMapLevelThresholds.value.max,
+            showLabel: false,
+            pieces: getHeatmapVisualMapPieces(heatMapLevelThresholds.value, heatmapColors.value),
             outOfRange: {
                 color: heatmapColors.value.outlier
             }
@@ -234,7 +247,9 @@ const chartOptions = computed<object>(() => {
             cellSize: ['auto', 20],
             itemStyle: {
                 color: heatmapColors.value.emptyCell,
-                borderColor: heatmapColors.value.cellBorder
+                borderColor: heatmapColors.value.cellBorder,
+                borderWidth: 2,
+                borderRadius: 2
             },
             splitLine: {
                 show: false
