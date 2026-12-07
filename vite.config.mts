@@ -2,6 +2,7 @@ import fs from 'fs';
 import { resolve } from 'path';
 
 import { type UserConfig, type Plugin, defineConfig } from 'vite'
+import type { Plugin as RollupPlugin } from 'rollup';
 import vue from '@vitejs/plugin-vue';
 import vuetify from 'vite-plugin-vuetify';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -9,13 +10,13 @@ import Checker from 'vite-plugin-checker';
 import { minify } from 'terser';
 import git from 'git-rev-sync';
 
-import packageFile from './package.json';
-import contributorsFile from './contributors.json';
-import thirdPartyLicenseFile from './third-party-dependencies.json';
+import packageFile from './package.json' with { type: 'json' };
+import contributorsFile from './contributors.json' with { type: 'json' };
+import thirdPartyLicenseFile from './third-party-dependencies.json' with { type: 'json' };
 
-const SRC_DIR = resolve(__dirname, './src');
-const PUBLIC_DIR = resolve(__dirname, './public');
-const BUILD_DIR = resolve(__dirname, './dist',);
+const SRC_DIR = resolve(import.meta.dirname, './src');
+const PUBLIC_DIR = resolve(import.meta.dirname, './public');
+const BUILD_DIR = resolve(import.meta.dirname, './dist',);
 
 function minifyWorkerWithTerser(): Plugin {
     const minifyOptionsHash = `terser-${packageFile.devDependencies.terser}-compress-mangle-no-comments`;
@@ -51,6 +52,23 @@ function minifyWorkerWithTerser(): Plugin {
             }
 
             return Promise.all(minifyPromises).then(() => undefined);
+        }
+    };
+}
+
+function pwaServiceWorkerOutputCompat(): RollupPlugin {
+    return {
+        name: 'pwa-service-worker-output-compat',
+        outputOptions(options) {
+            const rolldownOptions = options as typeof options & {
+                inlineDynamicImports?: boolean;
+                codeSplitting?: boolean;
+            };
+
+            delete rolldownOptions.inlineDynamicImports;
+            rolldownOptions.codeSplitting = false;
+
+            return rolldownOptions;
         }
     };
 }
@@ -118,7 +136,7 @@ export default defineConfig(() => {
             __FOLIO_IS_PRODUCTION__: process.env['NODE_ENV'] === 'production',
             __FOLIO_VERSION__: JSON.stringify(process.env['VERSION'] || packageFile.version),
             __FOLIO_BUILD_UNIX_TIME__: JSON.stringify(buildUnixTime),
-            __FOLIO_BUILD_COMMIT_HASH__: JSON.stringify(git.short()),
+            __FOLIO_BUILD_COMMIT_HASH__: JSON.stringify(git.short(import.meta.dirname)),
             __FOLIO_CONTRIBUTORS__: JSON.stringify(contributorsFile),
             __FOLIO_LICENSE__: JSON.stringify(licenseContent),
             __FOLIO_THIRD_PARTY_LICENSES__: JSON.stringify(thirdPartyLicenseFile)
@@ -214,6 +232,9 @@ export default defineConfig(() => {
                         'js/*.js'
                     ],
                     maximumFileSizeToCacheInBytes: 5 * 1024 * 1024, // 5 MB
+                    buildPlugins: {
+                        rollup: [pwaServiceWorkerOutputCompat()]
+                    }
                 }
             })
         ],
@@ -346,10 +367,6 @@ export default defineConfig(() => {
                                         return false;
                                     }
                                 }
-                            },
-                            {
-                                name:  'locales',
-                                test: /[\\/]src[\\/]locales[\\/]/i
                             }
                         ]
                     }
