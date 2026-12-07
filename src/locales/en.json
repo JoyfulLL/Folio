@@ -2108,6 +2108,8 @@
     "Certificate of Deposit": "Certificate of Deposit",
     "Balance": "Balance",
     "Outstanding Balance": "Outstanding Balance",
+    "Previous Unsettled Balance": "Previous Unsettled Balance",
+    "Current Unsettled Balance": "Current Unsettled Balance",
     "Outstanding Debt": "Outstanding Debt",
     "Available Credit": "Available Credit",
     "Unable to retrieve account list": "Unable to retrieve account list",

@@ -2108,6 +2108,8 @@
     "Certificate of Deposit": "सावधि जमा प्रमाणपत्र",
     "Balance": "शेष",
     "Outstanding Balance": "बकाया शेष",
+    "Previous Unsettled Balance": "Previous Unsettled Balance",
+    "Current Unsettled Balance": "Current Unsettled Balance",
     "Outstanding Debt": "बकाया ऋण",
     "Available Credit": "उपलब्ध क्रेडिट",
     "Unable to retrieve account list": "खाता सूची प्राप्त नहीं हो सकी",

@@ -2108,6 +2108,8 @@
     "Certificate of Deposit": "Termínovaný vklad",
     "Balance": "Zostatok",
     "Outstanding Balance": "Dlžná suma",
+    "Previous Unsettled Balance": "Previous Unsettled Balance",
+    "Current Unsettled Balance": "Current Unsettled Balance",
     "Outstanding Debt": "Zostávajúci dlh",
     "Available Credit": "Dostupný kredit",
     "Unable to retrieve account list": "Nepodarilo sa načítať zoznam účtov",

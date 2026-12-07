@@ -75,12 +75,12 @@
 
                 <v-card-text class="liabilities-summary pt-0">
                     <div class="d-flex align-center flex-wrap">
-                        <span class="liabilities-summary__label">{{ tt('Outstanding Balance') }}</span>
-                        <span class="liabilities-summary__amount ms-3">{{ totalLiabilities }}</span>
-                        <template v-if="totalAvailableCredit">
+                        <span class="liabilities-summary__label">{{ tt('Previous Unsettled Balance') }}</span>
+                        <span class="liabilities-summary__amount ms-3">{{ hasPreviousCycleAmounts ? totalPreviousUnsettledBalance : totalLiabilities }}</span>
+                        <template v-if="hasCurrentCycleAmounts ? totalCurrentUnsettledBalance : totalAvailableCredit">
                             <v-divider vertical class="mx-3 my-1" />
-                            <span class="liabilities-summary__label">{{ tt('Available Credit') }}</span>
-                            <span class="liabilities-summary__amount ms-3">{{ totalAvailableCredit }}</span>
+                            <span class="liabilities-summary__label">{{ tt('Current Unsettled Balance') }}</span>
+                            <span class="liabilities-summary__amount ms-3">{{ hasCurrentCycleAmounts ? totalCurrentUnsettledBalance : totalAvailableCredit }}</span>
                         </template>
                     </div>
                 </v-card-text>
@@ -159,13 +159,13 @@
 
                                         <div class="liability-account-card__balances">
                                             <div class="liability-account-card__balance-item">
-                                                <span class="liability-account-card__balance-label">{{ account.category === AccountCategory.CreditCard.type ? tt('Outstanding Balance') : tt('Outstanding Debt') }}</span>
-                                                <span class="liability-account-card__balance-value">{{ accountBalance(account, activeSubAccount[account.id], showAccountBalance) }}</span>
+                                                <span class="liability-account-card__balance-label">{{ account.category === AccountCategory.CreditCard.type ? tt('Previous Unsettled Balance') : tt('Outstanding Debt') }}</span>
+                                                <span class="liability-account-card__balance-value">{{ account.category === AccountCategory.CreditCard.type ? previousUnsettledBalance(account, activeSubAccount[account.id], showAccountBalance) : accountBalance(account, activeSubAccount[account.id], showAccountBalance) }}</span>
                                             </div>
                                             <div class="liability-account-card__balance-item"
-                                                 v-if="account.category === AccountCategory.CreditCard.type && availableCredit(account)">
-                                                <span class="liability-account-card__balance-label">{{ tt('Available Credit') }}</span>
-                                                <span class="liability-account-card__balance-value">{{ availableCredit(account) }}</span>
+                                                 v-if="account.category === AccountCategory.CreditCard.type && currentUnsettledBalance(account, activeSubAccount[account.id], showAccountBalance)">
+                                                <span class="liability-account-card__balance-label">{{ tt('Current Unsettled Balance') }}</span>
+                                                <span class="liability-account-card__balance-value">{{ currentUnsettledBalance(account, activeSubAccount[account.id], showAccountBalance) }}</span>
                                             </div>
                                         </div>
                                     </div>
@@ -191,10 +191,16 @@ import { useAccountListPageBase } from '@/views/base/accounts/AccountListPageBas
 
 import { useSettingsStore } from '@/stores/setting.ts';
 import { useAccountsStore } from '@/stores/account.ts';
+import { useExchangeRatesStore } from '@/stores/exchangeRates.ts';
+import { useCreditCardCycleStore } from '@/stores/credit_card_cycle.ts';
 
 import { AccountCategory, AccountType } from '@/core/account.ts';
 import type { Account } from '@/models/account.ts';
+import type { BigDecimal } from '@/core/numeral.ts';
 
+import { DISPLAY_HIDDEN_AMOUNT } from '@/consts/numeral.ts';
+import { isDefined } from '@/lib/common.ts';
+import { BIG_DECIMAL_ZERO } from '@/lib/numeral.ts';
 import { getAccountIconType } from '@/lib/icon.ts';
 
 import {
@@ -206,9 +212,11 @@ import {
 
 type SnackBarType = InstanceType<typeof SnackBar>;
 
-const { tt, getCurrencyName, joinMultiText } = useI18n();
+const { tt, getCurrencyName, joinMultiText, formatAmountToLocalizedNumeralsWithCurrency } = useI18n();
 const settingsStore = useSettingsStore();
 const accountsStore = useAccountsStore();
+const exchangeRatesStore = useExchangeRatesStore();
+const creditCardCycleStore = useCreditCardCycleStore();
 
 const {
     loading,
@@ -218,6 +226,7 @@ const {
     allAccounts,
     allCategorizedAccountsMap,
     allAccountCount,
+    defaultCurrency,
     netAssets,
     totalAssets,
     totalLiabilities,
@@ -238,6 +247,116 @@ const liabilityCategories = computed<AccountCategory[]>(() =>
 );
 
 const totalAvailableCredit = computed<string>(() => accountCategoryTotalBalance(AccountCategory.CreditCard, true));
+
+const hasPreviousCycleAmounts = computed<boolean>(() => Object.keys(creditCardCycleStore.previousCycleAmounts).length > 0);
+const hasCurrentCycleAmounts = computed<boolean>(() => Object.keys(creditCardCycleStore.currentCycleAmounts).length > 0);
+
+function getCycleAmount(amounts: Record<string, BigDecimal>, account: Account, currentSubAccountId: string | undefined): { amount: BigDecimal; currency: string } | null {
+    if (currentSubAccountId && account.subAccounts) {
+        const subAccount = account.getSubAccount(currentSubAccountId);
+
+        if (!subAccount) {
+            return null;
+        }
+
+        const subAccountAmount = amounts[subAccount.id];
+
+        if (!isDefined(subAccountAmount)) {
+            return null;
+        }
+
+        return { amount: subAccountAmount, currency: subAccount.currency };
+    }
+
+    if (account.type === AccountType.MultiSubAccounts.type) {
+        let total: BigDecimal = BIG_DECIMAL_ZERO;
+
+        for (const subAccount of account.subAccounts || []) {
+            const subAccountAmount = amounts[subAccount.id];
+
+            if (!isDefined(subAccountAmount)) {
+                continue;
+            }
+
+            const convertedAmount = exchangeRatesStore.getExchangedAmount(subAccountAmount, subAccount.currency, defaultCurrency.value);
+
+            if (convertedAmount) {
+                total = total.add(convertedAmount);
+            }
+        }
+
+        return { amount: total, currency: defaultCurrency.value };
+    }
+
+    const accountAmount = amounts[account.id];
+
+    if (!isDefined(accountAmount)) {
+        return null;
+    }
+
+    return { amount: accountAmount, currency: account.currency };
+}
+
+function formatCycleAmount(amounts: Record<string, BigDecimal>, account: Account, currentSubAccountId: string | undefined, showBalance: boolean): string | null {
+    const result = getCycleAmount(amounts, account, currentSubAccountId);
+
+    if (!result) {
+        return null;
+    }
+
+    if (!showBalance) {
+        return formatAmountToLocalizedNumeralsWithCurrency(DISPLAY_HIDDEN_AMOUNT, result.currency);
+    }
+
+    return formatAmountToLocalizedNumeralsWithCurrency(result.amount, result.currency);
+}
+
+function totalCycleAmount(amounts: Record<string, BigDecimal>): string {
+    if (!showAccountBalance.value) {
+        return formatAmountToLocalizedNumeralsWithCurrency(DISPLAY_HIDDEN_AMOUNT, defaultCurrency.value);
+    }
+
+    let total: BigDecimal = BIG_DECIMAL_ZERO;
+
+    for (const account of allAccounts.value) {
+        if (account.category !== AccountCategory.CreditCard.type) {
+            continue;
+        }
+
+        const result = getCycleAmount(amounts, account, undefined);
+
+        if (!result) {
+            continue;
+        }
+
+        if (result.currency === defaultCurrency.value) {
+            total = total.add(result.amount);
+        } else {
+            const convertedAmount = exchangeRatesStore.getExchangedAmount(result.amount, result.currency, defaultCurrency.value);
+
+            if (convertedAmount) {
+                total = total.add(convertedAmount);
+            }
+        }
+    }
+
+    return formatAmountToLocalizedNumeralsWithCurrency(total, defaultCurrency.value);
+}
+
+const totalPreviousUnsettledBalance = computed<string>(() => totalCycleAmount(creditCardCycleStore.previousCycleAmounts));
+const totalCurrentUnsettledBalance = computed<string>(() => totalCycleAmount(creditCardCycleStore.currentCycleAmounts));
+
+function previousUnsettledBalance(account: Account, currentSubAccountId: string | undefined, showBalance: boolean): string | null {
+    const amount = formatCycleAmount(creditCardCycleStore.previousCycleAmounts, account, currentSubAccountId, showBalance);
+
+    return amount !== null ? amount : accountBalance(account, currentSubAccountId, showBalance);
+}
+
+function currentUnsettledBalance(account: Account, currentSubAccountId: string | undefined, showBalance: boolean): string | null {
+    const amount = formatCycleAmount(creditCardCycleStore.currentCycleAmounts, account, currentSubAccountId, showBalance);
+
+    return amount !== null ? amount : availableCredit(account);
+}
 
 interface LiabilitySection {
     category: AccountCategory;
@@ -299,7 +418,7 @@ function reload(force: boolean): void {
 
     accountsStore.loadAllAccounts({
         force: force
-    }).then(() => {
+    }).then(() => creditCardCycleStore.loadCreditCardCycleAmounts(force)).then(() => {
         loading.value = false;
 
         if (allAccounts.value) {

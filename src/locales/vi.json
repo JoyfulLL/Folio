@@ -2108,6 +2108,8 @@
     "Certificate of Deposit": "Giấy chứng nhận tiền gửi",
     "Balance": "Số dư",
     "Outstanding Balance": "Outstanding Balance",
+    "Previous Unsettled Balance": "Previous Unsettled Balance",
+    "Current Unsettled Balance": "Current Unsettled Balance",
     "Outstanding Debt": "Khoản nợ chưa trả",
     "Available Credit": "Tín dụng khả dụng",
     "Unable to retrieve account list": "Không thể lấy danh sách tài khoản",

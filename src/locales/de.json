@@ -2108,6 +2108,8 @@
     "Certificate of Deposit": "Einlagen-Depot",
     "Balance": "Saldo",
     "Outstanding Balance": "Ausstehender Saldo",
+    "Previous Unsettled Balance": "Previous Unsettled Balance",
+    "Current Unsettled Balance": "Current Unsettled Balance",
     "Outstanding Debt": "Offene Schuld",
     "Available Credit": "Verfügbarer Kreditrahmen",
     "Unable to retrieve account list": "Kontoliste kann nicht abgerufen werden",

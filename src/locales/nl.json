@@ -2108,6 +2108,8 @@
     "Certificate of Deposit": "Depositorekening",
     "Balance": "Saldo",
     "Outstanding Balance": "Openstaand saldo",
+    "Previous Unsettled Balance": "Previous Unsettled Balance",
+    "Current Unsettled Balance": "Current Unsettled Balance",
     "Outstanding Debt": "Openstaande schuld",
     "Available Credit": "Beschikbaar krediet",
     "Unable to retrieve account list": "Kan rekeningenlijst niet ophalen",

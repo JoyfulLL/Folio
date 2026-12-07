@@ -2108,6 +2108,8 @@
     "Certificate of Deposit": "Depozit",
     "Balance": "Stanje",
     "Outstanding Balance": "Neporavnano stanje",
+    "Previous Unsettled Balance": "Previous Unsettled Balance",
+    "Current Unsettled Balance": "Current Unsettled Balance",
     "Outstanding Debt": "Preostali dolg",
     "Available Credit": "Razpoložljiv kredit",
     "Unable to retrieve account list": "Seznama računov ni mogoče pridobiti",

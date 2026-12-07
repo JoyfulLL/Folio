@@ -2108,6 +2108,8 @@
     "Certificate of Deposit": "定期存款",
     "Balance": "餘額",
     "Outstanding Balance": "未清餘額",
+    "Previous Unsettled Balance": "上期未結清",
+    "Current Unsettled Balance": "本期未結清",
     "Outstanding Debt": "未清欠款",
     "Available Credit": "可用額度",
     "Unable to retrieve account list": "無法取得帳戶清單",
