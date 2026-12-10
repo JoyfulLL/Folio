@@ -4,6 +4,8 @@
 @import "./legacy/overview-widget.scss";
 @import "./legacy/layout.scss";
 @import "./legacy/pages.scss";
+@import "./mobile.scss";
+@import "./mobile-sheets.scss";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -328,18 +330,27 @@ body {
   align-items: center;
   gap: 4px;
   min-height: var(--ebk-navbar-height);
-  padding-inline: 16px;
+  padding-inline: var(--ebk-space-5) 16px;
   border-bottom: 1px solid rgba(var(--ebk-border), 0.08);
   background: rgba(var(--ebk-surface), 0.72);
   -webkit-backdrop-filter: blur(18px) saturate(150%);
   backdrop-filter: blur(18px) saturate(150%);
 }
 
+/* Keep the centered page icons at the same x-position as the sidebar layout
+   navbar. Without this compensation the icons jump when leaving Home. */
+.folio-navbar__brand-area {
+  --folio-home-navbar-compensation: 0.25rem;
+  display: flex;
+  flex: 0 0 calc(var(--ebk-sidebar-width) - var(--folio-home-navbar-compensation));
+  align-items: center;
+  margin-inline-end: 0;
+}
+
 .folio-navbar__brand {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-inline-end: 12px;
   color: inherit;
   text-decoration: none;
 }
@@ -392,10 +403,20 @@ body {
 }
 
 .folio-nav-add {
+  width: 40px;
+  min-width: 40px;
+  max-width: 40px;
+  height: 40px;
+  max-height: 40px;
   background-color: rgb(var(--v-theme-primary));
   background-image: linear-gradient(180deg, var(--ebk-glass-highlight), transparent 46%);
   box-shadow: var(--ebk-shadow-sm), inset 0 -6px 12px rgba(0, 0, 0, 0.12);
   color: #fff;
+}
+
+.folio-nav-add svg {
+  width: 22px;
+  height: 22px;
 }
 
 .folio-nav-add:hover {
@@ -551,14 +572,42 @@ body {
   min-width: 0;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 3px;
+  justify-content: flex-start;
+  gap: 1px;
+  padding: 4px 0 2px;
   border: 0;
   border-radius: 8px;
   background: transparent;
   color: rgba(var(--v-theme-on-surface), 0.82);
   font-size: 0.8rem;
+  text-decoration: none;
   cursor: pointer;
+  transition: background-color var(--ebk-transition-fast);
+}
+
+.folio-calendar__cell:hover {
+  background: rgba(var(--v-theme-primary), 0.1);
+}
+
+.folio-calendar__date {
+  line-height: 1.2;
+}
+
+.folio-calendar__amounts {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+
+.folio-calendar__amount {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 0.625rem;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .folio-calendar__cell--muted {
@@ -582,4 +631,99 @@ body {
   width: 4px;
   height: 4px;
   border-radius: 9999px;
+}
+
+/* Real tile map (shared by desktop dialog and mobile sheet) ---------------- */
+.real-tile-map {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 240px;
+  overflow: hidden;
+  background: #e8e6e1;
+  touch-action: none;
+  user-select: none;
+}
+
+.real-tile-map__tile {
+  position: absolute;
+  width: 256px;
+  height: 256px;
+}
+
+.real-tile-map__tile img {
+  display: block;
+  width: 256px;
+  height: 256px;
+  pointer-events: none;
+}
+
+.real-tile-map__tile .real-tile-map__annotation {
+  position: absolute;
+  inset: 0;
+}
+
+.real-tile-map__marker {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: #d9534f;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+
+.real-tile-map__controls {
+  position: absolute;
+  right: 10px;
+  bottom: 28px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+
+.real-tile-map__controls button {
+  display: flex;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: #36302a;
+}
+
+.real-tile-map__controls button + button {
+  border-top: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+.real-tile-map__controls button:disabled {
+  opacity: 0.4;
+}
+
+.real-tile-map__attribution {
+  position: absolute;
+  right: 4px;
+  bottom: 2px;
+  padding: 1px 4px;
+  background: rgba(255, 255, 255, 0.75);
+  color: #555;
+  font-size: 10px;
+}
+
+.real-tile-map--unsupported {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  color: rgba(var(--v-theme-on-surface), 0.72);
+  text-align: center;
 }

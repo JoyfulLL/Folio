@@ -1,4 +1,6 @@
 import axios, { AxiosError, type AxiosRequestConfig, type InternalAxiosRequestConfig } from 'axios';
+import { getBasePath } from '@/lib/web';
+import { getCurrentToken } from '@/lib/userstate';
 import { useAuthStore } from '@/stores/auth';
 import { isAuthErrorCode, type ApiErrorResponse, type ApiResponse } from './types';
 
@@ -17,7 +19,7 @@ export class ApiError extends Error {
 }
 
 const http = axios.create({
-    baseURL: '/api',
+    baseURL: `${getBasePath()}/api`,
     timeout: 15000,
     headers: {
         'Accept-Language': 'en',
@@ -28,7 +30,7 @@ http.interceptors.request.use((config) => {
     const noAuth = (config as InternalAxiosRequestConfig & { noAuth?: boolean }).noAuth;
 
     if (!noAuth) {
-        const token = useAuthStore.getState().token;
+        const token = getCurrentToken();
 
         if (token) {
             config.headers.Authorization = `Bearer ${token}`;

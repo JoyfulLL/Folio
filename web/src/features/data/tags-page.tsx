@@ -1,30 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { MdiIcon } from '@/app/mdi-icon';
 import { cn } from '@/shared/lib/utils';
 import { showSnackbarMessage } from '@/shared/components/snackbar';
 import { SettingSwitch } from '@/features/settings/settings-controls';
 import { ConfirmDialog, type ConfirmDialogRequest } from '@/features/data/confirm-dialog';
+import { addTag, deleteTag, hideTag, listTags, modifyTag } from '@/api/tags';
+import type { TransactionTagInfoResponse } from '@/api/types';
 import '@/styles/legacy/data-pages.scss';
 import { mdiClose, mdiDeleteOutline, mdiPencilOutline, mdiPlus, mdiPound, mdiRefresh } from '@mdi/js';
-
-interface DemoTag {
-    id: number;
-    name: string;
-    hidden: boolean;
-}
-
-const INITIAL_TAGS: DemoTag[] = [
-    { id: 1, name: 'Breakfast', hidden: false },
-    { id: 2, name: 'Lunch', hidden: false },
-    { id: 3, name: 'Weekly', hidden: false },
-    { id: 4, name: 'Monthly', hidden: false },
-    { id: 5, name: 'Fixed', hidden: false },
-    { id: 6, name: 'Movie', hidden: false },
-    { id: 7, name: 'Winter', hidden: false },
-    { id: 8, name: 'November', hidden: false },
-    { id: 9, name: 'Business Trip', hidden: true },
-    { id: 10, name: 'Personal', hidden: true },
-];
 
 interface TagForm {
     name: string;
@@ -32,7 +15,7 @@ interface TagForm {
 }
 
 interface TagDialogProps {
-    initial: DemoTag | null;
+    initial: TransactionTagInfoResponse | null;
     onSave: (values: TagForm) => void;
     onCancel: () => void;
 }
@@ -117,34 +100,57 @@ function TagDialog({ initial, onSave, onCancel }: TagDialogProps) {
 }
 
 export function TagListPage() {
-    const [tags, setTags] = useState<DemoTag[]>(INITIAL_TAGS);
+    const [tags, setTags] = useState<TransactionTagInfoResponse[]>([]);
     const [dialogOpen, setDialogOpen] = useState(false);
-    const [editingTag, setEditingTag] = useState<DemoTag | null>(null);
+    const [editingTag, setEditingTag] = useState<TransactionTagInfoResponse | null>(null);
     const [confirmRequest, setConfirmRequest] = useState<ConfirmDialogRequest | null>(null);
-    const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
+    const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+
+    const loadTags = useCallback(async () => {
+        try {
+            setTags(await listTags());
+        } catch (error) {
+            showSnackbarMessage(error instanceof Error ? error.message : 'Failed to load tags');
+        }
+    }, []);
+
+    useEffect(() => {
+        void loadTags();
+    }, [loadTags]);
 
     function openAddDialog(): void {
         setEditingTag(null);
         setDialogOpen(true);
     }
 
-    function openEditDialog(tag: DemoTag): void {
+    function openEditDialog(tag: TransactionTagInfoResponse): void {
         setEditingTag(tag);
         setDialogOpen(true);
     }
 
-    function save(values: TagForm): void {
-        if (editingTag) {
-            setTags((current) => current.map((tag) => (tag.id === editingTag.id ? { ...tag, ...values } : tag)));
-            showSnackbarMessage('Tag has been updated');
-        } else {
-            setTags((current) => [...current, { id: Math.max(0, ...current.map((tag) => tag.id)) + 1, ...values }]);
-            showSnackbarMessage('Tag has been added');
+    async function save(values: TagForm): Promise<void> {
+        try {
+            if (editingTag) {
+                await modifyTag({ id: editingTag.id, groupId: editingTag.groupId, name: values.name });
+                if (values.hidden !== editingTag.hidden) {
+                    await hideTag({ id: editingTag.id, hidden: values.hidden });
+                }
+                showSnackbarMessage('Tag has been updated');
+            } else {
+                const created = await addTag({ groupId: '0', name: values.name });
+                if (values.hidden) {
+                    await hideTag({ id: created.id, hidden: true });
+                }
+                showSnackbarMessage('Tag has been added');
+            }
+            await loadTags();
+            setDialogOpen(false);
+        } catch (error) {
+            showSnackbarMessage(error instanceof Error ? error.message : 'Failed to save tag');
         }
-        setDialogOpen(false);
     }
 
-    function askDelete(tag: DemoTag): void {
+    function askDelete(tag: TransactionTagInfoResponse): void {
         setPendingDeleteId(tag.id);
         setConfirmRequest({
             title: 'Delete Tag',
@@ -153,14 +159,19 @@ export function TagListPage() {
         });
     }
 
-    function confirmDelete(): void {
+    async function confirmDelete(): Promise<void> {
         if (pendingDeleteId === null) {
             return;
         }
-        setTags((current) => current.filter((tag) => tag.id !== pendingDeleteId));
+        try {
+            await deleteTag(pendingDeleteId);
+            showSnackbarMessage('Tag has been deleted');
+            await loadTags();
+        } catch (error) {
+            showSnackbarMessage(error instanceof Error ? error.message : 'Failed to delete tag');
+        }
         setPendingDeleteId(null);
         setConfirmRequest(null);
-        showSnackbarMessage('Tag has been deleted');
     }
 
     return (
@@ -177,7 +188,7 @@ export function TagListPage() {
                             type="button"
                             className="folio-btn folio-btn--icon"
                             aria-label="Refresh"
-                            onClick={() => showSnackbarMessage('Tag list has been updated')}
+                            onClick={() => void loadTags()}
                         >
                             <MdiIcon path={mdiRefresh} size={22} />
                         </button>

@@ -1,19 +1,26 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { GlassButton, GlassCard } from '@/components/liquid-glass';
 import { showSnackbarMessage } from '@/shared/components/snackbar';
+import { requestResetPassword } from '@/api/users';
 
 export function ForgetPasswordPage() {
-    const navigate = useNavigate();
     const [email, setEmail] = useState('');
-    const [verificationCode, setVerificationCode] = useState('');
-    const [captcha, setCaptcha] = useState('');
+    const [requesting, setRequesting] = useState(false);
 
     function submit(event: FormEvent<HTMLFormElement>): void {
         event.preventDefault();
-        showSnackbarMessage('Password reset email has been sent');
-        navigate('/login');
+        if (!email) {
+            showSnackbarMessage('Email address cannot be blank');
+            return;
+        }
+
+        setRequesting(true);
+        requestResetPassword(email)
+            .then(() => showSnackbarMessage('Password reset email has been sent'))
+            .catch((error: unknown) => showSnackbarMessage(error instanceof Error ? error.message : 'Failed to send password reset email'))
+            .finally(() => setRequesting(false));
     }
 
     return (
@@ -34,32 +41,17 @@ export function ForgetPasswordPage() {
                             placeholder="Your email address"
                             className="folio-input"
                             value={email}
+                            disabled={requesting}
                             onChange={(event) => setEmail(event.target.value)}
                         />
                     </label>
-                    <label className="block text-sm">
-                        <span className="mb-1 block text-muted-foreground">Verification Code</span>
-                        <input
-                            type="text"
-                            inputMode="numeric"
-                            placeholder="Verification code"
-                            className="folio-input"
-                            value={verificationCode}
-                            onChange={(event) => setVerificationCode(event.target.value)}
-                        />
-                    </label>
-                    <label className="block text-sm">
-                        <span className="mb-1 block text-muted-foreground">Captcha</span>
-                        <input
-                            type="text"
-                            placeholder="Captcha placeholder (demo)"
-                            className="folio-input"
-                            value={captcha}
-                            onChange={(event) => setCaptcha(event.target.value)}
-                        />
-                    </label>
-                    <GlassButton material="tinted" className="w-full bg-primary text-primary-foreground" type="submit">
-                        Send Reset Link
+                    <GlassButton
+                        material="tinted"
+                        className="w-full bg-primary text-primary-foreground"
+                        type="submit"
+                        disabled={requesting || !email}
+                    >
+                        {requesting ? 'Sending…' : 'Send Reset Link'}
                     </GlassButton>
                 </form>
                 <p className="mt-4 text-center text-xs text-muted-foreground">

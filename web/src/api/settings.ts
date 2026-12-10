@@ -1,5 +1,6 @@
 import axios, { type AxiosError } from 'axios';
 import { ApiError, request } from './client';
+import { getBasePath } from '@/lib/web';
 import { useAuthStore } from '@/stores/auth';
 
 // Types ported from src/models/two_factor.ts, src/models/data_management.ts,
@@ -107,7 +108,7 @@ export async function exportData(format: 'csv' | 'tsv'): Promise<Blob> {
     const token = useAuthStore.getState().token;
 
     try {
-        const response = await axios.get<Blob>(`/api/v1/data/export.${format}?${EXPORT_DATA_DEFAULT_PARAMS}`, {
+        const response = await axios.get<Blob>(`${getBasePath()}/api/v1/data/export.${format}?${EXPORT_DATA_DEFAULT_PARAMS}`, {
             responseType: 'blob',
             timeout: EXPORT_DATA_TIMEOUT,
             headers: {

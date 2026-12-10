@@ -1,43 +1,110 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { mdiClose, mdiOnepassword } from '@mdi/js';
 import { MdiIcon } from '@/app/mdi-icon';
 import { showSnackbarMessage } from '@/shared/components/snackbar';
 import { SettingCard } from '@/features/settings/settings-controls';
-import { mdiClose, mdiOnepassword } from '@mdi/js';
+import {
+    twoFactorDisable,
+    twoFactorEnableConfirm,
+    twoFactorEnableRequest,
+    twoFactorRecoveryRegenerate,
+    twoFactorStatus,
+    type TwoFactorEnableResponse,
+} from '@/api/settings';
+import { updateCurrentToken } from '@/lib/userstate';
+import { useAuthStore } from '@/stores/auth';
 import '@/styles/legacy/settings-pages.scss';
 
-const DEMO_RECOVERY_CODES = [
-    'FOLIO-7K2M-9Q4X-8W1P',
-    'FOLIO-3T8R-5L6N-2B9D',
-    'FOLIO-1C5V-7H3J-4K8M',
-    'FOLIO-9Z2S-6W4Q-1E7U',
-    'FOLIO-5A8F-3D6G-7H9J',
-    'FOLIO-2N4P-8M1B-5V3C',
-    'FOLIO-6X9Z-1Q2W-4E7R',
-    'FOLIO-4T6Y-2U8I-9O1P',
-    'FOLIO-8G3H-5J7K-1L2M',
-    'FOLIO-7B1N-4V6C-9X3Z',
-];
+function messageOf(error: unknown, fallback: string): string {
+    return error instanceof Error ? error.message : fallback;
+}
 
 export function TwoFactorSettingsPage() {
-    const [enabled, setEnabled] = useState(false);
+    const [enabled, setEnabled] = useState<boolean | null>(null);
+    const [enableRequest, setEnableRequest] = useState<TwoFactorEnableResponse | null>(null);
+    const [passcode, setPasscode] = useState('');
     const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
     const [showCodesDialog, setShowCodesDialog] = useState(false);
+    const [busy, setBusy] = useState(false);
 
-    function enable(): void {
-        setEnabled(true);
-        showSnackbarMessage('Two-factor authentication enabled');
+    useEffect(() => {
+        let active = true;
+        twoFactorStatus()
+            .then((status) => { if (active) setEnabled(status.enable); })
+            .catch((error: unknown) => showSnackbarMessage(messageOf(error, 'Failed to load two-factor status')));
+        return () => { active = false; };
+    }, []);
+
+    function applyNewToken(token?: string): void {
+        if (!token) return;
+        updateCurrentToken(token);
+        useAuthStore.setState({ token });
     }
 
-    function disable(): void {
-        setEnabled(false);
-        setRecoveryCodes([]);
-        showSnackbarMessage('Two-factor authentication disabled');
+    async function requestEnable(): Promise<void> {
+        setBusy(true);
+        try {
+            const result = await twoFactorEnableRequest();
+            setEnableRequest(result);
+            setPasscode('');
+        } catch (error) {
+            showSnackbarMessage(messageOf(error, 'Unable to start two-factor setup'));
+        } finally {
+            setBusy(false);
+        }
     }
 
-    function generateRecoveryCodes(): void {
-        setRecoveryCodes([...DEMO_RECOVERY_CODES]);
-        setShowCodesDialog(true);
-        showSnackbarMessage('Recovery codes generated');
+    async function confirmEnable(): Promise<void> {
+        if (!enableRequest || passcode.length !== 6) {
+            showSnackbarMessage('Enter the 6-digit passcode from your authenticator app');
+            return;
+        }
+        setBusy(true);
+        try {
+            const result = await twoFactorEnableConfirm({ secret: enableRequest.secret, passcode });
+            applyNewToken(result.token);
+            setEnabled(true);
+            setEnableRequest(null);
+            setRecoveryCodes(result.recoveryCodes);
+            setShowCodesDialog(true);
+            showSnackbarMessage('Two-factor authentication enabled');
+        } catch (error) {
+            showSnackbarMessage(messageOf(error, 'Unable to enable two-factor authentication'));
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    async function disable(): Promise<void> {
+        const password = window.prompt('Enter your password to disable two-factor authentication');
+        if (password === null) return;
+        setBusy(true);
+        try {
+            await twoFactorDisable({ password });
+            setEnabled(false);
+            setRecoveryCodes([]);
+            showSnackbarMessage('Two-factor authentication disabled');
+        } catch (error) {
+            showSnackbarMessage(messageOf(error, 'Unable to disable two-factor authentication'));
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    async function regenerate(): Promise<void> {
+        const password = window.prompt('Enter your password to regenerate recovery codes');
+        if (password === null) return;
+        setBusy(true);
+        try {
+            const result = await twoFactorRecoveryRegenerate({ password });
+            setRecoveryCodes(result.recoveryCodes);
+            setShowCodesDialog(true);
+            showSnackbarMessage('Recovery codes regenerated');
+        } catch (error) {
+            showSnackbarMessage(messageOf(error, 'Unable to regenerate recovery codes'));
+        } finally {
+            setBusy(false);
+        }
     }
 
     return (
@@ -49,48 +116,64 @@ export function TwoFactorSettingsPage() {
                     </span>
                     <div className="flex min-w-0 flex-col gap-1">
                         <span className="text-body-large">
-                            {enabled ? 'Two-factor authentication is enabled' : 'Two-factor authentication is disabled'}
+                            {enabled === null
+                                ? 'Loading two-factor status…'
+                                : enabled
+                                    ? 'Two-factor authentication is enabled'
+                                    : 'Two-factor authentication is disabled'}
                         </span>
                         <span className="text-body-small text-medium-emphasis">
-                            Use a two-factor authentication app to add an extra layer of security to your account.
+                            Use an authenticator app to add an extra layer of security to your account.
                         </span>
                     </div>
-                    {!enabled && (
-                        <button type="button" className="folio-btn folio-btn--primary ms-auto" onClick={enable}>
+                    {enabled === false && (
+                        <button type="button" className="folio-btn folio-btn--primary ms-auto" disabled={busy} onClick={() => void requestEnable()}>
                             Enable
                         </button>
                     )}
                 </div>
             </div>
 
-            {enabled && (
+            {enableRequest && (
+                <div className="folio-panel__body flex flex-col gap-4">
+                    <hr className="folio-divider" />
+                    <span className="text-body-large">Scan the QR code with your authenticator app</span>
+                    <img src={enableRequest.qrcode} alt="Two-factor QR code" className="w-60 h-60" />
+                    <span className="font-mono text-body-small">{enableRequest.secret}</span>
+                    <input
+                        className="folio-input"
+                        inputMode="numeric"
+                        maxLength={6}
+                        placeholder="6-digit passcode"
+                        value={passcode}
+                        onChange={(event) => setPasscode(event.target.value.replace(/\D/g, ''))}
+                    />
+                    <div className="flex flex-wrap gap-3">
+                        <button type="button" className="folio-btn folio-btn--primary" disabled={busy} onClick={() => void confirmEnable()}>Confirm</button>
+                        <button type="button" className="folio-btn" disabled={busy} onClick={() => setEnableRequest(null)}>Cancel</button>
+                    </div>
+                </div>
+            )}
+
+            {enabled === true && (
                 <>
                     <hr className="folio-divider" />
-
                     <div className="folio-panel__body flex flex-col gap-4">
                         <div className="flex flex-col gap-2">
                             <span className="text-body-large">Recovery Codes</span>
                             {recoveryCodes.length > 0 ? (
                                 <div className="grid grid-cols-2 gap-2">
                                     {recoveryCodes.map((code) => (
-                                        <span key={code} className="folio-chip font-mono">
-                                            {code}
-                                        </span>
+                                        <span key={code} className="folio-chip font-mono">{code}</span>
                                     ))}
                                 </div>
                             ) : (
-                                <span className="text-body-medium text-medium-emphasis">
-                                    No recovery codes generated yet.
-                                </span>
+                                <span className="text-body-medium text-medium-emphasis">No recovery codes are displayed. Generate a new set if needed.</span>
                             )}
                         </div>
                         <div className="flex flex-wrap gap-3">
-                            <button type="button" className="folio-btn" onClick={generateRecoveryCodes}>
-                                Generate Recovery Codes
-                            </button>
-                            <button type="button" className="folio-btn folio-btn--danger" onClick={disable}>
-                                Disable Two-Factor Authentication
-                            </button>
+                            <button type="button" className="folio-btn" disabled={busy} onClick={() => void regenerate()}>Generate New Recovery Codes</button>
+                            <button type="button" className="folio-btn folio-btn--danger" disabled={busy} onClick={() => void disable()}>Disable Two-Factor Authentication</button>
                         </div>
                     </div>
                 </>
@@ -99,11 +182,7 @@ export function TwoFactorSettingsPage() {
             {showCodesDialog && (
                 <div
                     className="folio-dialog-overlay"
-                    onMouseDown={(event) => {
-                        if (event.target === event.currentTarget) {
-                            setShowCodesDialog(false);
-                        }
-                    }}
+                    onMouseDown={(event) => { if (event.target === event.currentTarget) setShowCodesDialog(false); }}
                 >
                     <div className="folio-dialog folio-dialog--narrow" role="dialog" aria-modal="true" aria-label="Recovery Codes">
                         <div className="folio-dialog__header">
@@ -118,16 +197,12 @@ export function TwoFactorSettingsPage() {
                             </span>
                             <div className="grid grid-cols-2 gap-2">
                                 {recoveryCodes.map((code) => (
-                                    <span key={code} className="folio-chip font-mono">
-                                        {code}
-                                    </span>
+                                    <span key={code} className="folio-chip font-mono">{code}</span>
                                 ))}
                             </div>
                         </div>
                         <div className="folio-dialog__footer">
-                            <button type="button" className="folio-btn folio-btn--primary" onClick={() => setShowCodesDialog(false)}>
-                                Done
-                            </button>
+                            <button type="button" className="folio-btn folio-btn--primary" onClick={() => setShowCodesDialog(false)}>Done</button>
                         </div>
                     </div>
                 </div>

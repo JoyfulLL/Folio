@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/shared/lib/utils';
+import { SelectPicker } from '@/shared/components/select-picker';
 
 export function SettingCard({ title, children }: { title: string; children: ReactNode }) {
     return (
@@ -50,22 +51,13 @@ export function SettingSelect({
     placeholder?: string;
 }) {
     return (
-        <select
-            className="folio-select"
+        <SelectPicker
             value={value}
+            options={options}
+            onChange={onChange}
             disabled={disabled}
-            onChange={(event) => onChange(event.target.value)}
-        >
-            {placeholder !== undefined && (
-                <option value="" disabled>
-                    {placeholder}
-                </option>
-            )}
-            {options.map((option) => (
-                <option key={option.value} value={option.value}>
-                    {option.label}
-                </option>
-            ))}
-        </select>
+            placeholder={placeholder}
+            ariaLabel={placeholder}
+        />
     );
 }

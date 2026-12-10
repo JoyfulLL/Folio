@@ -30,6 +30,10 @@ export interface SessionLanguagePreview {
 }
 
 function getStoredApplicationSettings(): BaseApplicationSetting {
+    if (typeof localStorage === 'undefined') {
+        return {};
+    }
+
     try {
         const storageData = localStorage.getItem(settingsLocalStorageKey) || '{}';
         return JSON.parse(storageData);

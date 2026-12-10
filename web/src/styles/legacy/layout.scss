@@ -13,6 +13,10 @@
     transition: padding-inline-start var(--ebk-transition-base);
 }
 
+.layout-content-wrapper--no-navbar {
+    padding-inline-start: 0;
+}
+
 .layout-vertical-nav {
     position: fixed;
     z-index: 1100;

@@ -1,4 +1,4 @@
-import { request } from './client';
+import { request, uploadRequest } from './client';
 import type { AuthResponse, RegisterResponse, UserBasicInfo, UserProfileResponse } from './types';
 
 export interface LoginRequest {
@@ -112,4 +112,19 @@ export function getUserProfile(): Promise<UserProfileResponse> {
 
 export function updateUserProfile(data: UserProfileUpdateRequest): Promise<{ user: UserBasicInfo; newToken?: string }> {
     return request<{ user: UserBasicInfo; newToken?: string }>('post', 'v1/users/profile/update.json', data);
+}
+
+// Mirrors the original Vue app (src/lib/services.ts): the avatar file is the
+// multipart field "avatar" of v1/users/avatar/update.json and both update and
+// remove return the refreshed user profile, whose `avatar` field is a fresh
+// GET /avatar/:uid.:ext URL with a server-generated scoped token.
+export function updateAvatar(avatarFile: File): Promise<UserProfileResponse> {
+    const formData = new FormData();
+    formData.append('avatar', avatarFile);
+
+    return uploadRequest<UserProfileResponse>('v1/users/avatar/update.json', formData);
+}
+
+export function removeAvatar(): Promise<UserProfileResponse> {
+    return request<UserProfileResponse>('post', 'v1/users/avatar/remove.json');
 }

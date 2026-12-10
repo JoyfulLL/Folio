@@ -1,29 +1,77 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { MdiIcon } from '@/app/mdi-icon';
 import { showSnackbarMessage } from '@/shared/components/snackbar';
 import { SettingCard, SettingRow, SettingSwitch } from '@/features/settings/settings-controls';
+import { useAuthStore } from '@/stores/auth';
+import { useSettingsStore } from '@/stores/settings';
+import { disableCloudSettings, getCloudSettings, updateCloudSettings } from '@/api/settings';
 import { mdiCloudOutline } from '@mdi/js';
 
 export function CloudSyncSettingsPage() {
     const [connected, setConnected] = useState(false);
     const [autoSync, setAutoSync] = useState(false);
     const [lastSync, setLastSync] = useState<string | null>(null);
+    const user = useAuthStore((state) => state.user);
+    const settings = useSettingsStore();
+
+    useEffect(() => {
+        void getCloudSettings()
+            .then((result) => setConnected(result !== false))
+            .catch(() => setConnected(false));
+    }, []);
 
     function connect(): void {
-        setConnected(true);
-        showSnackbarMessage('Cloud sync account connected');
+        void getCloudSettings()
+            .then((result) => {
+                if (result === false) {
+                    showSnackbarMessage('Cloud sync is not enabled on this server');
+                    return;
+                }
+                setConnected(true);
+                showSnackbarMessage('Cloud sync account connected');
+            })
+            .catch((error: unknown) => {
+                showSnackbarMessage(error instanceof Error ? error.message : 'Failed to connect cloud sync');
+            });
     }
 
     function disconnect(): void {
-        setConnected(false);
-        setLastSync(null);
-        showSnackbarMessage('Cloud sync disconnected');
+        void disableCloudSettings()
+            .then(() => {
+                setConnected(false);
+                setLastSync(null);
+                showSnackbarMessage('Cloud sync disconnected');
+            })
+            .catch((error: unknown) => {
+                showSnackbarMessage(error instanceof Error ? error.message : 'Failed to disconnect cloud sync');
+            });
     }
 
     function syncNow(): void {
-        const syncTime = new Date().toLocaleString();
-        setLastSync(syncTime);
-        showSnackbarMessage('Sync completed');
+        void updateCloudSettings({
+            settings: [
+                {
+                    settingKey: 'showAddTransactionButtonInDesktopNavbar',
+                    settingValue: JSON.stringify(settings.showAddTransactionButtonInDesktopNavbar),
+                },
+                {
+                    settingKey: 'showInsightsExplorerButtonInDesktopNavbar',
+                    settingValue: JSON.stringify(settings.showInsightsExplorerButtonInDesktopNavbar),
+                },
+                {
+                    settingKey: 'totalAmountExcludeAccountIds',
+                    settingValue: JSON.stringify(settings.excludedAccountIdsInTotal),
+                },
+            ],
+            fullUpdate: false,
+        })
+            .then(() => {
+                setLastSync(new Date().toLocaleString());
+                showSnackbarMessage('Sync completed');
+            })
+            .catch((error: unknown) => {
+                showSnackbarMessage(error instanceof Error ? error.message : 'Failed to sync settings');
+            });
     }
 
     return (
@@ -35,7 +83,7 @@ export function CloudSyncSettingsPage() {
                             <span className="folio-item-icon">
                                 <MdiIcon path={mdiCloudOutline} size={24} />
                             </span>
-                            <span className="folio-chip">demo@folio.app</span>
+                            <span className="folio-chip">{user?.email || user?.username || 'Folio user'}</span>
                             <span className="text-body-small text-medium-emphasis">Synced via Folio Cloud</span>
                             <button type="button" className="folio-btn ms-auto" onClick={disconnect}>
                                 Disconnect

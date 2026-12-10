@@ -1,17 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router';
+import moment from 'moment';
 import { MdiIcon } from '@/app/mdi-icon';
+import { showSnackbarMessage } from '@/shared/components/snackbar';
 import { PageLayout } from '@/components/desktop/page-layout';
 import { Menu } from '@/shared/components/menu';
 import { cn } from '@/shared/lib/utils';
-import { request } from '@/api/client';
+import { getTransactionAmounts, getTransactionDailyAmounts, listTransactions } from '@/api/transactions';
+import { listTemplates, TEMPLATE_TYPE_NORMAL } from '@/api/templates';
+import type { TransactionTemplateInfoResponse } from '@/api/types';
+import { ImportTransactionDialog } from '@/features/transactions/import-transaction-dialog';
 import type { TransactionInfoResponse } from '@/api/types';
-import { ItemIcon } from '@/components/base/item-icon';
+import { ItemIcon, normalizeCssColor } from '@/components/base/item-icon';
 import {
     mdiCalendarRangeOutline,
     mdiChevronDown,
     mdiChevronLeft,
     mdiChevronRight,
-    mdiDeleteSweepOutline,
     mdiDownloadOutline,
     mdiFileDocumentOutline,
     mdiImageMultipleOutline,
@@ -25,17 +30,28 @@ import {
 } from '@mdi/js';
 import {
     formatDayLabel,
-    formatTransactionDate,
     getTransactionDisplayAmount,
     getTransactionViewType,
     groupTransactionsByDay,
     TRANSACTION_TYPE_EXPENSE,
     TRANSACTION_TYPE_INCOME,
+    TRANSACTION_TYPE_MODIFY_BALANCE,
+    TRANSACTION_TYPE_TRANSFER,
 } from '@/features/transactions/transaction-utils';
-import { formatMoney } from '@/shared/lib/money';
+import { countCents, formatMoney } from '@/shared/lib/money';
+import { sumAmounts } from '@/features/overview/overview-data';
+import { useAppPreferences } from '@/lib/app-preferences';
+import {
+    isDataExportingEnabled,
+    isDataImportingEnabled,
+    isTransactionFromAIImageRecognitionEnabled,
+    isTransactionFromAITextRecognitionEnabled,
+} from '@/lib/server_settings';
 import { TransactionsTable } from '@/features/transactions/transactions-table';
 import { AddTransactionDialog } from '@/features/transactions/add-transaction-dialog';
+import { DateRangeSelectionSheet } from '@/features/mobile/sheets/date-sheets';
 import { useTransactionsStore } from '@/stores/transactions';
+import { exportData } from '@/api/settings';
 
 type PageType = 'list' | 'gallery' | 'calendar';
 type TypeFilter = 'all' | 'modify-balance' | 'income' | 'expense' | 'transfer';
@@ -54,9 +70,32 @@ const TYPE_FILTERS: Array<{ value: TypeFilter; label: string }> = [
     { value: 'transfer', label: 'Transfer' },
 ];
 
-const PER_PAGE_OPTIONS = [10, 25, 50, 100];
+const TYPE_FILTER_VALUES: Record<Exclude<TypeFilter, 'all'>, number> = {
+    'modify-balance': TRANSACTION_TYPE_MODIFY_BALANCE,
+    income: TRANSACTION_TYPE_INCOME,
+    expense: TRANSACTION_TYPE_EXPENSE,
+    transfer: TRANSACTION_TYPE_TRANSFER,
+};
+
+function typeFilterFromQuery(value: string | null): TypeFilter {
+    if (value === String(TRANSACTION_TYPE_INCOME)) {
+        return 'income';
+    }
+    if (value === String(TRANSACTION_TYPE_EXPENSE)) {
+        return 'expense';
+    }
+    if (value === String(TRANSACTION_TYPE_TRANSFER)) {
+        return 'transfer';
+    }
+    if (value === String(TRANSACTION_TYPE_MODIFY_BALANCE)) {
+        return 'modify-balance';
+    }
+    return 'all';
+}
+
+const PER_PAGE_OPTIONS = [5, 10, 15, 20, 25, 30, 50];
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const MONTH_COUNT = 24;
+const MONTH_COUNT = 12;
 
 interface MonthOption {
     label: string;
@@ -80,8 +119,8 @@ function buildMonths(): MonthOption[] {
             label,
             start: `${year}-${pad(month + 1)}-01`,
             end: `${year}-${pad(month + 1)}-${pad(new Date(year, month + 1, 0).getDate())}`,
-            startTime: Math.floor(Date.UTC(year, month, 1) / 1000),
-            endTime: Math.floor(Date.UTC(year, month + 1, 1) / 1000),
+            startTime: Math.floor(new Date(year, month, 1).getTime() / 1000),
+            endTime: Math.floor(new Date(year, month + 1, 1).getTime() / 1000) - 1,
         });
     }
 
@@ -98,24 +137,11 @@ interface CalendarCell {
     expense: boolean;
 }
 
-function buildCalendarCells(transactions: TransactionInfoResponse[], month: MonthOption): CalendarCell[] {
+function buildCalendarCells(marks: Map<number, { income: boolean; expense: boolean }>, month: MonthOption): CalendarCell[] {
     const [year, monthNumber] = month.start.split('-').map(Number);
     const firstOffset = (new Date(year, monthNumber - 1, 1).getDay() + 6) % 7;
     const daysInMonth = new Date(year, monthNumber, 0).getDate();
     const previousMonthDays = new Date(year, monthNumber - 1, 0).getDate();
-    const marks = new Map<number, { income: boolean; expense: boolean }>();
-
-    transactions.forEach((transaction) => {
-        const day = Number(formatTransactionDate(transaction).slice(8, 10));
-        const current = marks.get(day) ?? { income: false, expense: false };
-        if (transaction.type === TRANSACTION_TYPE_INCOME) {
-            current.income = true;
-        }
-        if (transaction.type === TRANSACTION_TYPE_EXPENSE) {
-            current.expense = true;
-        }
-        marks.set(day, current);
-    });
 
     return Array.from({ length: 42 }, (_, index) => {
         const dayNumber = index - firstOffset + 1;
@@ -131,22 +157,141 @@ function buildCalendarCells(transactions: TransactionInfoResponse[], month: Mont
     });
 }
 
+function buildPaginationItems(current: number, total: number): Array<number | 'ellipsis'> {
+    if (total <= 8) {
+        return Array.from({ length: total }, (_, index) => index + 1);
+    }
+
+    const start = Math.max(2, current - 2);
+    const end = Math.min(total - 1, Math.max(current + 2, 6));
+    const items: Array<number | 'ellipsis'> = [1];
+
+    if (start > 2) {
+        items.push('ellipsis');
+    }
+    for (let page = start; page <= end; page += 1) {
+        items.push(page);
+    }
+    if (end < total - 1) {
+        items.push('ellipsis');
+    }
+    items.push(total);
+
+    return items;
+}
+
 export function TransactionListPage() {
+    const navigate = useNavigate();
+    const [searchParams] = useSearchParams();
+    const [preferences, updatePreferences] = useAppPreferences();
     const [pageType, setPageType] = useState<PageType>('list');
-    const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
-    const [perPage, setPerPage] = useState(25);
+    const [typeFilter, setTypeFilter] = useState<TypeFilter>(() => typeFilterFromQuery(searchParams.get('type')));
+    const [perPage, setPerPage] = useState(() => {
+        const value = Number.parseInt(preferences.transactionsPerPage, 10);
+        return Number.isFinite(value) && value > 0 ? value : 15;
+    });
     const [monthIndex, setMonthIndex] = useState(0);
+    const [showAll, setShowAll] = useState(false);
+    const [showCustomDateDialog, setShowCustomDateDialog] = useState(false);
     const [page, setPage] = useState(1);
     const [keyword, setKeyword] = useState('');
     const [appliedKeyword, setAppliedKeyword] = useState('');
     const [transactions, setTransactions] = useState<TransactionInfoResponse[]>([]);
+    const [totalCount, setTotalCount] = useState(0);
+    const [rangeTotals, setRangeTotals] = useState({ income: 0, expense: 0 });
+    const [selectedTransaction, setSelectedTransaction] = useState<TransactionInfoResponse | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+    const [showImportDialog, setShowImportDialog] = useState(false);
+    const [templateId, setTemplateId] = useState<string | null>(null);
+    const [templates, setTemplates] = useState<TransactionTemplateInfoResponse[]>([]);
 
     const openAddDialog = useTransactionsStore((state) => state.openAddDialog);
     const refreshKey = useTransactionsStore((state) => state.refreshKey);
 
+    useEffect(() => {
+        let cancelled = false;
+        void listTemplates(TEMPLATE_TYPE_NORMAL).then((items) => {
+            if (!cancelled) {
+                setTemplates(items);
+            }
+        }).catch(() => {
+            // Template menu stays empty when templates cannot be loaded.
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [refreshKey]);
+
     const month = MONTHS[monthIndex];
+    const accountFilterIds = useMemo(
+        () => (searchParams.get('accountIds') ?? '').split(',').filter(Boolean),
+        [searchParams],
+    );
+    const categoryFilterIds = useMemo(
+        () => (searchParams.get('categoryIds') ?? '').split(',').filter(Boolean),
+        [searchParams],
+    );
+    const customStartTime = Number(searchParams.get('minTime') ?? 0);
+    const customEndTime = Number(searchParams.get('maxTime') ?? 0);
+    const hasCustomRange = Number.isFinite(customStartTime) && Number.isFinite(customEndTime)
+        && customStartTime > 0 && customEndTime >= customStartTime;
+
+    const [customRange, setCustomRange] = useState<{ startTime: number; endTime: number } | null>(
+        () => (hasCustomRange ? { startTime: customStartTime, endTime: customEndTime } : null),
+    );
+
+    useEffect(() => {
+        setTypeFilter(typeFilterFromQuery(searchParams.get('type')));
+        setCustomRange(hasCustomRange ? { startTime: customStartTime, endTime: customEndTime } : null);
+        if (hasCustomRange) {
+            setShowAll(false);
+        }
+    }, [searchParams, hasCustomRange, customStartTime, customEndTime]);
+
+    const rangeStartTime = customRange ? customRange.startTime : showAll ? 0 : month.startTime;
+    const rangeEndTime = customRange ? customRange.endTime : showAll ? 0 : month.endTime;
+    const accountNames = useMemo(() => {
+        const names = new Map<string, string>();
+        transactions.forEach((transaction) => {
+            if (transaction.sourceAccount) {
+                names.set(transaction.sourceAccount.id, transaction.sourceAccount.name);
+            }
+            if (transaction.destinationAccount) {
+                names.set(transaction.destinationAccount.id, transaction.destinationAccount.name);
+            }
+        });
+        return names;
+    }, [transactions]);
+
+    async function exportAll(format: 'csv' | 'tsv'): Promise<void> {
+        try {
+            const blob = await exportData(format);
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `folio-transactions-${moment().format('YYYYMMDD')}.${format}`;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            URL.revokeObjectURL(url);
+            showSnackbarMessage('Data exported');
+        } catch (error) {
+            showSnackbarMessage(error instanceof Error ? error.message : 'Failed to export data');
+        }
+    }
+
+    // The original (Vue) list page always requests one page at a time from
+    // v1/transactions/list.json. Fetching everything through list/all.json for
+    // the "All" range downloads the whole history and times out on large data.
+    const accountFilterKey = accountFilterIds.join(',');
+    const categoryFilterKey = categoryFilterIds.join(',');
+    const minTime = rangeStartTime > 0 ? rangeStartTime * 1000 : 0;
+    const maxTime = rangeEndTime > 0 ? rangeEndTime * 1000 + 999 : 0;
+
+    useEffect(() => {
+        setPage(1);
+    }, [minTime, maxTime, typeFilter, appliedKeyword, accountFilterKey, categoryFilterKey, perPage]);
 
     useEffect(() => {
         let cancelled = false;
@@ -156,10 +301,24 @@ export function TransactionListPage() {
             setError('');
 
             try {
-                const items = await request<TransactionInfoResponse[]>('get', `v1/transactions/list/all.json?trim_account=true&with_pictures=true&trim_category=true&trim_tag=true&start_time=${month.startTime}&end_time=${month.endTime}`);
+                const result = await listTransactions({
+                    maxTime,
+                    minTime,
+                    count: perPage,
+                    page,
+                    withCount: page <= 1,
+                    withPictures: true,
+                    type: typeFilter === 'all' ? undefined : TYPE_FILTER_VALUES[typeFilter],
+                    accountIds: accountFilterIds.length > 0 ? accountFilterIds : undefined,
+                    categoryIds: categoryFilterIds.length > 0 ? categoryFilterIds : undefined,
+                    keyword: appliedKeyword.trim() || undefined,
+                    matchMode: 0,
+                });
                 if (!cancelled) {
-                    setTransactions(items);
-                    setPage(1);
+                    setTransactions(result.items);
+                    if (page <= 1) {
+                        setTotalCount(typeof result.totalCount === 'number' ? result.totalCount : result.items.length);
+                    }
                 }
             } catch (err) {
                 if (!cancelled) {
@@ -177,57 +336,91 @@ export function TransactionListPage() {
         return () => {
             cancelled = true;
         };
-    }, [month.startTime, month.endTime, refreshKey]);
+    }, [minTime, maxTime, typeFilter, appliedKeyword, accountFilterKey, categoryFilterKey, perPage, page, refreshKey]);
 
-    const filtered = useMemo(() => {
-        const needle = appliedKeyword.trim().toLowerCase();
-        return transactions.filter((transaction) => {
-            const viewType = getTransactionViewType(transaction);
-            if (typeFilter !== 'all' && viewType !== typeFilter) {
-                return false;
-            }
-            if (!needle) {
-                return true;
-            }
-            const haystack = [
-                transaction.comment ?? '',
-                transaction.category?.name ?? '',
-                transaction.sourceAccount?.name ?? '',
-                transaction.destinationAccount?.name ?? '',
-                (transaction.tags ?? []).map((tag) => tag.name).join(' '),
-            ]
-                .join(' ')
-                .toLowerCase();
-            return haystack.includes(needle);
-        });
-    }, [transactions, typeFilter, appliedKeyword]);
+    // Range-wide totals come from the aggregation endpoint, as in the original
+    // monthly totals. They only apply to bounded ranges ("All" shows none).
+    useEffect(() => {
+        if (showAll) {
+            setRangeTotals({ income: 0, expense: 0 });
+            return;
+        }
 
-    const totals = useMemo(() => {
-        return filtered.reduce(
-            (result, transaction) => {
-                const amount = Number.parseFloat(transaction.sourceAmount);
-                if (!Number.isFinite(amount)) {
-                    return result;
+        let cancelled = false;
+
+        getTransactionAmounts({
+            ranges: [{ name: 'range', startTime: rangeStartTime, endTime: rangeEndTime }],
+            useTransactionTimezone: true,
+        })
+            .then((result) => {
+                if (!cancelled) {
+                    setRangeTotals(sumAmounts(result.range?.amounts));
                 }
-                if (transaction.type === TRANSACTION_TYPE_INCOME) {
-                    result.income += amount;
-                } else if (transaction.type === TRANSACTION_TYPE_EXPENSE) {
-                    result.expense += amount;
+            })
+            .catch(() => {
+                if (!cancelled) {
+                    setRangeTotals({ income: 0, expense: 0 });
                 }
-                return result;
-            },
-            { income: 0, expense: 0 },
-        );
-    }, [filtered]);
+            });
 
-    const totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
+        return () => {
+            cancelled = true;
+        };
+    }, [rangeStartTime, rangeEndTime, showAll, refreshKey]);
+
+    const totalPages = Math.max(1, Math.ceil(totalCount / perPage));
     const currentPage = Math.min(page, totalPages);
-    const paged = filtered.slice((currentPage - 1) * perPage, currentPage * perPage);
 
-    const shiftMonth = (delta: number) => {
+    useEffect(() => {
+        if (page > totalPages) {
+            setPage(totalPages);
+        }
+    }, [page, totalPages]);
+
+    const shiftRange = (delta: number) => {
+        if (showAll) {
+            return;
+        }
+
+        if (customRange) {
+            const span = customRange.endTime - customRange.startTime;
+            setCustomRange({
+                startTime: customRange.startTime + span * delta,
+                endTime: customRange.endTime + span * delta,
+            });
+            setPage(1);
+            return;
+        }
+
         setMonthIndex((index) => Math.min(MONTHS.length - 1, Math.max(0, index + delta)));
         setPage(1);
     };
+
+    const canShiftBackward = !showAll && (customRange !== null || monthIndex < MONTHS.length - 1);
+    const canShiftForward = !showAll && (customRange !== null || monthIndex > 0);
+
+    const rangeLabel = showAll && !customRange
+        ? 'All'
+        : `${moment.unix(rangeStartTime).format('YYYY-MM-DD')} - ${moment.unix(rangeEndTime).format('YYYY-MM-DD')}`;
+
+    const calendarMonth = useMemo<MonthOption>(() => {
+        if (!customRange && !showAll) {
+            return month;
+        }
+
+        const base = moment.unix(customRange ? customRange.startTime : moment().unix());
+        const year = base.year();
+        const monthNumber = base.month();
+        const pad = (value: number) => String(value).padStart(2, '0');
+
+        return {
+            label: base.format('MMMM YYYY'),
+            start: `${year}-${pad(monthNumber + 1)}-01`,
+            end: `${year}-${pad(monthNumber + 1)}-${pad(new Date(year, monthNumber + 1, 0).getDate())}`,
+            startTime: base.clone().startOf('month').unix(),
+            endTime: base.clone().startOf('month').add(1, 'month').unix() - 1,
+        };
+    }, [customRange, showAll, month]);
 
     const navItems = (
         <>
@@ -268,34 +461,55 @@ export function TransactionListPage() {
                 </select>
             </div>
 
-            <div className="mb-3">
-                <span className="folio-nav-label mb-1 block text-body-medium">Transactions Per Page</span>
-                <select
-                    className="folio-select"
-                    value={perPage}
-                    onChange={(event) => {
-                        setPerPage(Number(event.target.value));
+            {pageType !== 'calendar' && (
+                <div className="mb-3">
+                    <span className="folio-nav-label mb-1 block text-body-medium">Transactions Per Page</span>
+                    <select
+                        className="folio-select"
+                        value={perPage}
+                        onChange={(event) => {
+                            setPerPage(Number(event.target.value));
+                            updatePreferences({ transactionsPerPage: event.target.value });
+                            setPage(1);
+                        }}
+                    >
+                        {PER_PAGE_OPTIONS.map((option) => (
+                            <option key={option} value={option}>
+                                {option}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+            )}
+
+            <hr className="folio-divider" />
+
+            <li className="nav-link">
+                <a
+                    href="#"
+                    className={cn(showAll && !customRange && 'router-link-exact-active')}
+                    aria-current={showAll && !customRange ? 'page' : undefined}
+                    onClick={(event) => {
+                        event.preventDefault();
+                        setShowAll(true);
+                        setCustomRange(null);
                         setPage(1);
                     }}
                 >
-                    {PER_PAGE_OPTIONS.map((option) => (
-                        <option key={option} value={option}>
-                            {option}
-                        </option>
-                    ))}
-                </select>
-            </div>
-
-            <hr className="folio-divider" />
+                    <span className="nav-item-title text-truncate">All</span>
+                </a>
+            </li>
 
             {MONTHS.map((option, index) => (
                 <li key={option.label} className="nav-link">
                     <a
                         href="#"
-                        className={cn(index === monthIndex && 'router-link-exact-active')}
-                        aria-current={index === monthIndex ? 'page' : undefined}
+                        className={cn(!showAll && !customRange && index === monthIndex && 'router-link-exact-active')}
+                        aria-current={!showAll && !customRange && index === monthIndex ? 'page' : undefined}
                         onClick={(event) => {
                             event.preventDefault();
+                            setShowAll(false);
+                            setCustomRange(null);
                             setMonthIndex(index);
                             setPage(1);
                         }}
@@ -304,6 +518,20 @@ export function TransactionListPage() {
                     </a>
                 </li>
             ))}
+
+            <li className="nav-link">
+                <a
+                    href="#"
+                    className={cn(customRange && 'router-link-exact-active')}
+                    aria-current={customRange ? 'page' : undefined}
+                    onClick={(event) => {
+                        event.preventDefault();
+                        setShowCustomDateDialog(true);
+                    }}
+                >
+                    <span className="nav-item-title text-truncate">Custom Date</span>
+                </a>
+            </li>
         </>
     );
 
@@ -327,15 +555,52 @@ export function TransactionListPage() {
                         >
                             {(close) => (
                                 <>
-                                    {[
-                                        { label: 'Batch Import', icon: mdiUploadOutline },
-                                        { label: 'AI Text Recognition', icon: mdiTextRecognition },
-                                        { label: 'AI Image Recognition', icon: mdiImageMultipleOutline },
-                                        { label: 'Transaction Templates', icon: mdiFileDocumentOutline },
-                                    ].map((item) => (
-                                        <button key={item.label} type="button" className="folio-menu__item" onClick={close}>
-                                            <MdiIcon path={item.icon} size={18} />
-                                            {item.label}
+                                    <button
+                                        type="button"
+                                        className="folio-menu__item"
+                                        onClick={() => {
+                                            close();
+                                            setShowImportDialog(true);
+                                        }}
+                                    >
+                                        <MdiIcon path={mdiUploadOutline} size={18} /> Batch Import
+                                    </button>
+                                    {isTransactionFromAITextRecognitionEnabled() && (
+                                        <button
+                                            type="button"
+                                            className="folio-menu__item"
+                                            onClick={() => {
+                                                close();
+                                                showSnackbarMessage('AI text recognition is not available in this build');
+                                            }}
+                                        >
+                                            <MdiIcon path={mdiTextRecognition} size={18} /> AI Clipboard Text Recognition
+                                        </button>
+                                    )}
+                                    {isTransactionFromAIImageRecognitionEnabled() && (
+                                        <button
+                                            type="button"
+                                            className="folio-menu__item"
+                                            onClick={() => {
+                                                close();
+                                                showSnackbarMessage('AI image recognition is not available in this build');
+                                            }}
+                                        >
+                                            <MdiIcon path={mdiImageMultipleOutline} size={18} /> AI Image Recognition
+                                        </button>
+                                    )}
+                                    {templates.length > 0 && <hr className="folio-divider my-1" />}
+                                    {templates.map((template) => (
+                                        <button
+                                            key={template.id}
+                                            type="button"
+                                            className="folio-menu__item"
+                                            onClick={() => {
+                                                close();
+                                                setTemplateId(template.id);
+                                            }}
+                                        >
+                                            <MdiIcon path={mdiFileDocumentOutline} size={18} /> {template.name}
                                         </button>
                                     ))}
                                 </>
@@ -343,12 +608,55 @@ export function TransactionListPage() {
                         </Menu>
                     </div>
 
-                    <button type="button" className="folio-btn ms-2">
-                        <MdiIcon path={mdiUploadOutline} size={18} /> Import
-                    </button>
-                    <button type="button" className="folio-btn ms-1">
-                        <MdiIcon path={mdiDownloadOutline} size={18} /> Export
-                    </button>
+                    {isDataImportingEnabled() && (
+                        <button
+                            type="button"
+                            className="folio-btn ms-2"
+                            onClick={() => setShowImportDialog(true)}
+                        >
+                            <MdiIcon path={mdiUploadOutline} size={18} /> Import
+                        </button>
+                    )}
+                    {isDataExportingEnabled() && (
+                        <Menu
+                            align="end"
+                            trigger={({ toggle }) => (
+                                <button
+                                    type="button"
+                                    className="folio-btn ms-1"
+                                    disabled={transactions.length === 0}
+                                    onClick={toggle}
+                                >
+                                    <MdiIcon path={mdiDownloadOutline} size={18} /> Export <MdiIcon path={mdiChevronDown} size={14} />
+                                </button>
+                            )}
+                        >
+                            {(close) => (
+                                <>
+                                    <button
+                                        type="button"
+                                        className="folio-menu__item"
+                                        onClick={() => {
+                                            close();
+                                            void exportAll('csv');
+                                        }}
+                                    >
+                                        Export to CSV (Comma-separated values) File
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="folio-menu__item"
+                                        onClick={() => {
+                                            close();
+                                            void exportAll('tsv');
+                                        }}
+                                    >
+                                        Export to TSV (Tab-separated values) File
+                                    </button>
+                                </>
+                            )}
+                        </Menu>
+                    )}
                     <button
                         type="button"
                         className="folio-btn folio-btn--icon ms-1"
@@ -375,10 +683,6 @@ export function TransactionListPage() {
                             />
                         </label>
                     </div>
-
-                    <button type="button" className="folio-btn folio-btn--icon ms-1" aria-label="More">
-                        <MdiIcon path={mdiDeleteSweepOutline} size={20} />
-                    </button>
                 </div>
 
                 <div className="transaction-list-datetime-range flex items-center gap-3 px-[18px] pb-3" style={{ flexWrap: 'wrap' }}>
@@ -386,34 +690,47 @@ export function TransactionListPage() {
                         type="button"
                         className="folio-btn folio-btn--icon"
                         aria-label="Previous period"
-                        onClick={() => shiftMonth(-1)}
-                        disabled={monthIndex === 0}
+                        onClick={() => shiftRange(-1)}
+                        disabled={!canShiftBackward}
                     >
                         <MdiIcon path={mdiChevronLeft} size={22} />
                     </button>
                     <span className="text-body-medium text-medium-emphasis">
-                        {month.start} - {month.end}
+                        {rangeLabel}
                     </span>
                     <button
                         type="button"
                         className="folio-btn folio-btn--icon"
                         aria-label="Next period"
-                        onClick={() => shiftMonth(1)}
-                        disabled={monthIndex === MONTHS.length - 1}
+                        onClick={() => shiftRange(1)}
+                        disabled={!canShiftForward}
                     >
                         <MdiIcon path={mdiChevronRight} size={22} />
                     </button>
 
-                    <div className="ms-auto flex items-center gap-4 text-body-medium">
-                        <span>
-                            Total Income{' '}
-                            <span className="text-income font-weight-bold">{formatMoney(totals.income)}</span>
-                        </span>
-                        <span>
-                            Total Expense{' '}
-                            <span className="text-expense font-weight-bold">{formatMoney(totals.expense)}</span>
-                        </span>
-                    </div>
+                    {accountFilterIds.length > 0 && (
+                        <button
+                            type="button"
+                            className="folio-chip"
+                            title="Clear account filter"
+                            onClick={() => navigate('/transaction/list')}
+                        >
+                            Account: {accountFilterIds.map((id) => accountNames.get(id) ?? id).join(', ')} ×
+                        </button>
+                    )}
+
+                    {!showAll && (
+                        <div className="ms-auto flex items-center gap-4 text-body-medium">
+                            <span>
+                                Total Income{' '}
+                                <span className="text-income font-weight-bold">{formatMoney(rangeTotals.income)}</span>
+                            </span>
+                            <span>
+                                Total Expense{' '}
+                                <span className="text-expense font-weight-bold">{formatMoney(rangeTotals.expense)}</span>
+                            </span>
+                        </div>
+                    )}
                 </div>
 
                 {loading && (
@@ -424,13 +741,20 @@ export function TransactionListPage() {
                     <div className="px-[18px] pb-4 text-center text-red-500 text-body-medium">{error}</div>
                 )}
 
-                {!loading && !error && pageType === 'list' && <TransactionsTable transactions={paged} />}
+                {!error && pageType === 'list' && (
+                    <TransactionsTable
+                        transactions={transactions}
+                        loading={loading}
+                        categoryFilterDisabled={typeFilter === 'modify-balance'}
+                        onSelect={setSelectedTransaction}
+                    />
+                )}
 
-                {!loading && !error && pageType === 'gallery' && <GalleryView transactions={paged} />}
+                {!loading && !error && pageType === 'gallery' && <GalleryView transactions={transactions} />}
 
-                {!loading && !error && pageType === 'calendar' && <CalendarView transactions={filtered} month={month} />}
+                {!loading && !error && pageType === 'calendar' && <CalendarView month={calendarMonth} />}
 
-                {!loading && !error && (
+                {!loading && !error && totalPages > 1 && (
                     <div className="folio-pagination">
                         <button
                             type="button"
@@ -441,18 +765,24 @@ export function TransactionListPage() {
                         >
                             <MdiIcon path={mdiChevronLeft} size={20} />
                         </button>
-                        {Array.from({ length: totalPages }, (_, index) => (
-                            <button
-                                key={index}
-                                type="button"
-                                className={cn('folio-btn folio-btn--icon', currentPage === index + 1 && 'folio-btn--tonal')}
-                                aria-label={`Page ${index + 1}`}
-                                aria-current={currentPage === index + 1 ? 'page' : undefined}
-                                onClick={() => setPage(index + 1)}
-                            >
-                                {index + 1}
-                            </button>
-                        ))}
+                        {buildPaginationItems(currentPage, totalPages).map((item, index) =>
+                            item === 'ellipsis' ? (
+                                <span key={`ellipsis-${index}`} className="folio-pagination__ellipsis" aria-hidden="true">
+                                    …
+                                </span>
+                            ) : (
+                                <button
+                                    key={item}
+                                    type="button"
+                                    className={cn('folio-btn folio-btn--icon', currentPage === item && 'folio-btn--tonal')}
+                                    aria-label={`Page ${item}`}
+                                    aria-current={currentPage === item ? 'page' : undefined}
+                                    onClick={() => setPage(item)}
+                                >
+                                    {item.toLocaleString('en-US')}
+                                </button>
+                            ),
+                        )}
                         <button
                             type="button"
                             className="folio-btn folio-btn--icon"
@@ -467,6 +797,40 @@ export function TransactionListPage() {
             </section>
 
             <AddTransactionDialog />
+            {templateId && (
+                <AddTransactionDialog
+                    key={templateId}
+                    templateId={templateId}
+                    onClose={() => setTemplateId(null)}
+                />
+            )}
+            <DateRangeSelectionSheet
+                show={showCustomDateDialog}
+                onClose={() => setShowCustomDateDialog(false)}
+                minTime={rangeStartTime}
+                maxTime={rangeEndTime}
+                title="Custom Date Range"
+                firstDayOfWeek={1}
+                onConfirm={(startTime, endTime) => {
+                    setShowAll(false);
+                    setCustomRange({ startTime, endTime });
+                    setShowCustomDateDialog(false);
+                    setPage(1);
+                }}
+            />
+            <ImportTransactionDialog
+                show={showImportDialog}
+                onClose={() => setShowImportDialog(false)}
+                onImported={() => useTransactionsStore.getState().requestRefresh()}
+            />
+            {selectedTransaction && (
+                <AddTransactionDialog
+                    key={selectedTransaction.id}
+                    editingTransaction={selectedTransaction}
+                    initialViewMode="view"
+                    onClose={() => setSelectedTransaction(null)}
+                />
+            )}
         </PageLayout>
     );
 }
@@ -484,6 +848,7 @@ function GalleryView({ transactions }: { transactions: TransactionInfoResponse[]
                     <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))' }}>
                         {group.items.map((transaction) => {
                             const viewType = getTransactionViewType(transaction);
+                            const color = normalizeCssColor(transaction.category?.color);
                             return (
                                 <div
                                     key={transaction.id}
@@ -494,16 +859,16 @@ function GalleryView({ transactions }: { transactions: TransactionInfoResponse[]
                                         className="flex size-[120px] items-center justify-center rounded-[16px]"
                                         style={{
                                             background: transaction.category
-                                                ? `${transaction.category.color}1f`
+                                                ? `${color}1f`
                                                 : 'rgba(120,120,120,0.12)',
-                                            color: transaction.category?.color ?? '#8a8178',
+                                            color,
                                         }}
                                     >
                                         <ItemIcon
                                             type="category"
                                             iconType={transaction.category?.iconType}
                                             iconId={transaction.category?.icon ?? '1'}
-                                            color={transaction.category?.color ?? '#8a8178'}
+                                            color={color}
                                             size={56}
                                         />
                                     </span>
@@ -524,8 +889,53 @@ function GalleryView({ transactions }: { transactions: TransactionInfoResponse[]
     );
 }
 
-function CalendarView({ transactions, month }: { transactions: TransactionInfoResponse[]; month: MonthOption }) {
-    const cells = useMemo(() => buildCalendarCells(transactions, month), [transactions, month]);
+function CalendarView({ month }: { month: MonthOption }) {
+    const [marks, setMarks] = useState<Map<number, { income: boolean; expense: boolean }>>(() => new Map());
+
+    useEffect(() => {
+        let cancelled = false;
+
+        getTransactionDailyAmounts({
+            startTime: month.startTime,
+            endTime: month.endTime,
+            useTransactionTimezone: true,
+        })
+            .then((items) => {
+                if (cancelled) {
+                    return;
+                }
+
+                const next = new Map<number, { income: boolean; expense: boolean }>();
+
+                for (const item of items) {
+                    const day = Number.parseInt(item.date.slice(8, 10), 10);
+
+                    if (!Number.isInteger(day) || day < 1 || day > 31) {
+                        continue;
+                    }
+
+                    const income = item.amounts.some((amount) => countCents(amount.incomeAmount) !== 0);
+                    const expense = item.amounts.some((amount) => countCents(amount.expenseAmount) !== 0);
+
+                    if (income || expense) {
+                        next.set(day, { income, expense });
+                    }
+                }
+
+                setMarks(next);
+            })
+            .catch(() => {
+                if (!cancelled) {
+                    setMarks(new Map());
+                }
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [month.startTime, month.endTime]);
+
+    const cells = useMemo(() => buildCalendarCells(marks, month), [marks, month]);
 
     return (
         <div className="px-[18px] pb-4">

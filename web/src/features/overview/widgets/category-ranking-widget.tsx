@@ -2,7 +2,8 @@ import { Link } from 'react-router';
 import { mdiSortVariant } from '@mdi/js';
 import { MdiIcon } from '@/app/mdi-icon';
 import { formatMoney } from '@/shared/lib/money';
-import { useExpenseCategoryRanking } from '../overview-data';
+import { normalizeCssColor } from '@/components/base/item-icon';
+import { categoryTransactionListUrl, useExpenseCategoryRanking } from '../overview-data';
 import { WidgetCard } from './widget-card';
 
 export function CategoryRankingWidget() {
@@ -23,15 +24,17 @@ export function CategoryRankingWidget() {
                 <div className="flex flex-col">
                     {loading && items.length === 0
                         ? <div className="overview-widget__empty"><span>Loading…</span></div>
-                        : items.map((item) => (
+                        : items.map((item) => {
+                            const color = normalizeCssColor(item.color);
+                            return (
                             <Link
                                 key={item.name}
-                                to="/transaction/list"
+                                to={categoryTransactionListUrl(item.id)}
                                 className="mb-1 flex min-w-0 items-center gap-2.5 py-1"
                             >
                                 <span
                                     className="overview-widget__item-icon"
-                                    style={{ backgroundColor: `${item.color}1f`, color: item.color }}
+                                    style={{ backgroundColor: `${color}1f`, color }}
                                 >
                                     <MdiIcon path={item.icon} size={18} />
                                 </span>
@@ -46,7 +49,7 @@ export function CategoryRankingWidget() {
                                         <div className="expense-ranking-widget__progress">
                                             <span className="folio-ranking-progress">
                                                 <span
-                                                    style={{ width: `${item.percent}%`, backgroundColor: item.color }}
+                                                    style={{ width: `${item.percent}%`, backgroundColor: color }}
                                                 />
                                             </span>
                                             <small className="ranking-percent">{item.percent.toFixed(2)}%</small>
@@ -54,7 +57,8 @@ export function CategoryRankingWidget() {
                                     </div>
                                 </span>
                             </Link>
-                        ))}
+                            );
+                        })}
                 </div>
             )}
         </WidgetCard>

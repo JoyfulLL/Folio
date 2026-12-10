@@ -1,6 +1,8 @@
-import sha256 from 'crypto-js/sha256';
-import aes from 'crypto-js/aes';
-import utf8 from 'crypto-js/enc-utf8';
+import CryptoJS from 'crypto-js';
+
+const sha256 = CryptoJS.SHA256;
+const aes = CryptoJS.AES;
+const utf8 = CryptoJS.enc.Utf8;
 
 import type { ApplicationLockState, WebAuthnConfig } from '@/core/setting.ts';
 import type { UserBasicInfo } from '@/models/user.ts';
@@ -22,6 +24,30 @@ const tokenSessionStorageKey: string = 'folio_user_session_token';
 const encryptedTokenSessionStorageKey: string = 'folio_user_session_encrypted_token';
 const appLockStateSessionStorageKey: string = 'folio_user_app_lock_state'; // { 'username': '', secret: '' }
 
+function safeGetLocal(key: string): string | null {
+    if (typeof localStorage === 'undefined') {
+        return null;
+    }
+
+    try {
+        return localStorage.getItem(key);
+    } catch {
+        return null;
+    }
+}
+
+function safeGetSession(key: string): string | null {
+    if (typeof sessionStorage === 'undefined') {
+        return null;
+    }
+
+    try {
+        return sessionStorage.getItem(key);
+    } catch {
+        return null;
+    }
+}
+
 function getAppLockSecret(pinCode: string): string {
     const hashedPinCode = sha256(appLockSecretBaseStringPrefix + pinCode).toString();
     return hashedPinCode.substring(0, 24); // put secret into user id of webauthn (user id total length must less 64 bytes)
@@ -39,7 +65,7 @@ function getDecryptedToken(encryptedToken: string, appLockState: ApplicationLock
 }
 
 export function isUserLogined(): boolean {
-    return !!localStorage.getItem(tokenLocalStorageKey);
+    return !!safeGetLocal(tokenLocalStorageKey);
 }
 
 export function isUserUnlocked(): boolean {
@@ -51,7 +77,7 @@ export function isUserUnlocked(): boolean {
         return true;
     }
 
-    return !!sessionStorage.getItem(appLockStateSessionStorageKey) && !!sessionStorage.getItem(tokenSessionStorageKey);
+    return !!safeGetSession(appLockStateSessionStorageKey) && !!safeGetSession(tokenSessionStorageKey);
 }
 
 export function hasUserAppLockState(): boolean {
@@ -59,7 +85,7 @@ export function hasUserAppLockState(): boolean {
 }
 
 export function getUserAppLockState(): ApplicationLockState | null {
-    const data = sessionStorage.getItem(appLockStateSessionStorageKey);
+    const data = safeGetSession(appLockStateSessionStorageKey);
 
     if (!data) {
         return null;
@@ -83,7 +109,7 @@ export function getUserAppLockState(): ApplicationLockState | null {
 }
 
 export function unlockTokenByWebAuthn(credentialId: string, userName: string, userSecret: string): boolean {
-    const webauthnConfigData = localStorage.getItem(webauthnConfigLocalStorageKey);
+    const webauthnConfigData = safeGetLocal(webauthnConfigLocalStorageKey);
 
     if (!webauthnConfigData) {
         throw new Error('WebAuthn credential is not set');
@@ -95,7 +121,7 @@ export function unlockTokenByWebAuthn(credentialId: string, userName: string, us
         throw new Error('WebAuthn credential is invalid');
     }
 
-    const encryptedToken = localStorage.getItem(tokenLocalStorageKey);
+    const encryptedToken = safeGetLocal(tokenLocalStorageKey);
 
     if (!encryptedToken) {
         throw new Error('No token in local storage');
@@ -118,7 +144,7 @@ export function unlockTokenByWebAuthn(credentialId: string, userName: string, us
 }
 
 export function unlockTokenByPinCode(userName: string, pinCode: string): boolean {
-    const encryptedToken = localStorage.getItem(tokenLocalStorageKey);
+    const encryptedToken = safeGetLocal(tokenLocalStorageKey);
 
     if (!encryptedToken) {
         throw new Error('No token in local storage');
@@ -141,7 +167,7 @@ export function unlockTokenByPinCode(userName: string, pinCode: string): boolean
 }
 
 export function encryptToken(userName: string, pinCode: string): void {
-    const token = localStorage.getItem(tokenLocalStorageKey);
+    const token = safeGetLocal(tokenLocalStorageKey);
 
     if (!token) {
         throw new Error('No token in local storage');
@@ -160,7 +186,7 @@ export function encryptToken(userName: string, pinCode: string): void {
 }
 
 export function decryptToken(): void {
-    const token = sessionStorage.getItem(tokenSessionStorageKey);
+    const token = safeGetSession(tokenSessionStorageKey);
 
     if (!token) {
         throw new Error('No token in session storage');
@@ -185,15 +211,15 @@ export function isCorrectPinCode(pinCode: string): boolean {
 
 export function getCurrentToken(): string | null {
     if (isEnableApplicationLock()) {
-        const usedEncryptedToken = sessionStorage.getItem(encryptedTokenSessionStorageKey);
-        const currentEncryptedToken = localStorage.getItem(tokenLocalStorageKey);
+        const usedEncryptedToken = safeGetSession(encryptedTokenSessionStorageKey);
+        const currentEncryptedToken = safeGetLocal(tokenLocalStorageKey);
 
         if (!usedEncryptedToken || !currentEncryptedToken) {
             return null;
         }
 
         if (usedEncryptedToken === currentEncryptedToken) {
-            return sessionStorage.getItem(tokenSessionStorageKey);
+            return safeGetSession(tokenSessionStorageKey);
         }
 
         // re-decrypt token
@@ -212,7 +238,7 @@ export function getCurrentToken(): string | null {
 
         return token;
     } else {
-        return localStorage.getItem(tokenLocalStorageKey);
+        return safeGetLocal(tokenLocalStorageKey);
     }
 }
 
@@ -236,7 +262,7 @@ export function hasWebAuthnConfig(): boolean {
 }
 
 export function getWebAuthnCredentialId(): string | undefined {
-    const webauthnConfigData = localStorage.getItem(webauthnConfigLocalStorageKey);
+    const webauthnConfigData = safeGetLocal(webauthnConfigLocalStorageKey);
 
     if (!webauthnConfigData) {
         return undefined;
@@ -265,7 +291,7 @@ export function clearWebAuthnConfig(): void {
 }
 
 export function getCurrentUserInfo(): UserBasicInfo | null {
-    const data = localStorage.getItem(userInfoLocalStorageKey);
+    const data = safeGetLocal(userInfoLocalStorageKey);
 
     if (!data) {
         return null;
@@ -303,7 +329,7 @@ export function clearCurrentUserInfo(): void {
 }
 
 export function getUserTransactionDraft(): TransactionDraft | null {
-    let data = localStorage.getItem(transactionDraftLocalStorageKey);
+    let data = safeGetLocal(transactionDraftLocalStorageKey);
 
     if (!data) {
         return null;

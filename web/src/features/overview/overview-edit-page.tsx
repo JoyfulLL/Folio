@@ -1,234 +1,262 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router';
+import { mdiApplicationExport, mdiApplicationImport, mdiClose, mdiContentSaveOutline, mdiDeleteSweepOutline, mdiDotsVertical, mdiPlus, mdiRestore } from '@mdi/js';
 import { MdiIcon } from '@/app/mdi-icon';
-import { GlassCard } from '@/components/liquid-glass';
+import { PageLayout } from '@/components/desktop/page-layout';
+import { Menu } from '@/shared/components/menu';
+import { createClientSessionId } from '@/shared/lib/id';
 import { showSnackbarMessage } from '@/shared/components/snackbar';
-import { SettingSwitch } from '@/features/settings/settings-controls';
-import { cn } from '@/shared/lib/utils';
 import { DEFAULT_DESKTOP_OVERVIEW_LAYOUT, DESKTOP_OVERVIEW_WIDGET_DEFINITIONS } from '@/consts/overview_layout';
-import { OverviewWidgetType, type DesktopOverviewWidgetLayout } from '@/core/overview_layout';
 import {
-    mdiAlertCircleOutline,
-    mdiBankOutline,
-    mdiCalendarMonth,
-    mdiCalendarMonthOutline,
-    mdiCalendarTodayOutline,
-    mdiChartDonut,
-    mdiChartLine,
-    mdiChevronDown,
-    mdiChevronUp,
-    mdiContentSaveOutline,
-    mdiEyeOffOutline,
-    mdiEyeOutline,
-    mdiGrid,
-    mdiHistory,
-    mdiPlusCircleOutline,
-    mdiPodium,
-    mdiProgressClock,
-    mdiTrendingUp,
-    mdiWalletOutline,
-} from '@mdi/js';
+    OverviewWidgetType,
+    type DesktopOverviewLayout,
+    type DesktopOverviewWidgetLayout,
+    type OverviewWidgetSettingValue,
+} from '@/core/overview_layout';
+import {
+    cloneDesktopOverviewLayout,
+    cloneWidget,
+    compactDesktopOverviewWidgets,
+    findDesktopOverviewWidgetDuplicatePosition,
+    findDesktopOverviewWidgetPosition,
+    isDefaultDesktopOverviewLayout,
+    normalizeDesktopOverviewLayout,
+    parseDesktopOverviewLayout,
+    resolveDesktopOverviewWidgetCollisions,
+    serializeDesktopOverviewLayout,
+} from '@/lib/overview_layout';
+import { useSettingsStore } from '@/stores/settings';
+import { OverviewDashboard } from './overview-dashboard';
+import { WidgetSettingsDialog } from './widget-settings-dialog';
 
-const WIDGET_ICONS: Record<OverviewWidgetType, string> = {
-    [OverviewWidgetType.AssetSummary]: mdiBankOutline,
-    [OverviewWidgetType.AccountBalanceList]: mdiWalletOutline,
-    [OverviewWidgetType.AccountUnreconciledTransactions]: mdiAlertCircleOutline,
-    [OverviewWidgetType.CurrentMonthOverview]: mdiCalendarMonthOutline,
-    [OverviewWidgetType.CurrentMonthExpenseProgress]: mdiProgressClock,
-    [OverviewWidgetType.PeriodIncomeExpense]: mdiCalendarTodayOutline,
-    [OverviewWidgetType.PeriodNetIncomeAndSavingsRate]: mdiChartDonut,
-    [OverviewWidgetType.IncomeExpenseTrend]: mdiChartLine,
-    [OverviewWidgetType.NetAssetsTrend]: mdiTrendingUp,
-    [OverviewWidgetType.ExpenseCategoryRanking]: mdiPodium,
-    [OverviewWidgetType.RecentTransactions]: mdiHistory,
-    [OverviewWidgetType.TransactionCalendar]: mdiCalendarMonth,
-    [OverviewWidgetType.TransactionCalendarHeatmap]: mdiGrid,
-    [OverviewWidgetType.AddTransactionButton]: mdiPlusCircleOutline,
-};
-
-const PERIOD_RANGE_NAMES: Record<number, string> = {
-    1: 'Today',
-    5: 'This Week',
-    7: 'This Month',
-    9: 'This Year',
-};
-
-interface EditorWidget {
-    id: string;
-    type: OverviewWidgetType;
-    name: string;
-    width: number;
-    height: number;
-    visible: boolean;
-    caption: string | null;
-}
-
-function getPeriodCaption(widget: DesktopOverviewWidgetLayout): string | null {
-    if (widget.type !== OverviewWidgetType.PeriodIncomeExpense) {
-        return null;
+function readInitialLayout(value: string): DesktopOverviewLayout {
+    if (!value) {
+        return cloneDesktopOverviewLayout(DEFAULT_DESKTOP_OVERVIEW_LAYOUT);
     }
-    const dateRange = widget.settings['dateRange'];
-    return typeof dateRange === 'number' ? (PERIOD_RANGE_NAMES[dateRange] ?? null) : null;
-}
 
-function buildEditorWidgets(): EditorWidget[] {
-    return DEFAULT_DESKTOP_OVERVIEW_LAYOUT.widgets.map((widget) => ({
-        id: widget.id,
-        type: widget.type,
-        name: DESKTOP_OVERVIEW_WIDGET_DEFINITIONS[widget.type]?.name ?? widget.type,
-        width: widget.w,
-        height: widget.h,
-        visible: true,
-        caption: getPeriodCaption(widget),
-    }));
+    try {
+        return parseDesktopOverviewLayout(value);
+    } catch {
+        return cloneDesktopOverviewLayout(DEFAULT_DESKTOP_OVERVIEW_LAYOUT);
+    }
 }
 
 export function OverviewEditPage() {
-    const [widgets, setWidgets] = useState<EditorWidget[]>(buildEditorWidgets);
-    const [showPreview, setShowPreview] = useState(false);
+    const navigate = useNavigate();
+    const savedLayout = useSettingsStore((state) => state.desktopOverviewPageLayout);
+    const setDesktopOverviewPageLayout = useSettingsStore((state) => state.setDesktopOverviewPageLayout);
+    const [initialLayout] = useState(() => readInitialLayout(savedLayout));
+    const [draftLayout, setDraftLayout] = useState(() => cloneDesktopOverviewLayout(initialLayout));
+    const [configuringWidget, setConfiguringWidget] = useState<DesktopOverviewWidgetLayout | null>(null);
 
-    const visibleWidgets = useMemo(() => widgets.filter((widget) => widget.visible), [widgets]);
+    const initialJson = useMemo(() => serializeDesktopOverviewLayout(initialLayout), [initialLayout]);
+    const isModified = useMemo(() => serializeDesktopOverviewLayout(draftLayout) !== initialJson, [draftLayout, initialJson]);
 
-    function toggleVisible(id: string): void {
-        setWidgets((current) =>
-            current.map((widget) => (widget.id === id ? { ...widget, visible: !widget.visible } : widget)),
-        );
+    useEffect(() => {
+        const onBeforeUnload = (event: BeforeUnloadEvent) => {
+            if (isModified) {
+                event.preventDefault();
+            }
+        };
+
+        window.addEventListener('beforeunload', onBeforeUnload);
+        return () => window.removeEventListener('beforeunload', onBeforeUnload);
+    }, [isModified]);
+
+    function save(): void {
+        const normalized = normalizeDesktopOverviewLayout(draftLayout);
+
+        setDesktopOverviewPageLayout(isDefaultDesktopOverviewLayout(normalized) ? '' : serializeDesktopOverviewLayout(normalized));
+        navigate('/');
     }
 
-    function moveWidget(id: string, delta: -1 | 1): void {
-        setWidgets((current) => {
-            const index = current.findIndex((widget) => widget.id === id);
-            const target = index + delta;
+    function cancel(): void {
+        if (isModified && !window.confirm('Discard unsaved layout changes?')) {
+            return;
+        }
 
-            if (index < 0 || target < 0 || target >= current.length) {
-                return current;
-            }
+        navigate('/settings/preferences');
+    }
 
-            const next = [...current];
-            const item = next[index];
+    function addWidget(type: OverviewWidgetType): void {
+        const definition = DESKTOP_OVERVIEW_WIDGET_DEFINITIONS[type];
 
-            if (!item) {
-                return current;
-            }
+        if (!definition) {
+            return;
+        }
 
-            next.splice(index, 1);
-            next.splice(target, 0, item);
-            return next;
+        setDraftLayout((current) => {
+            const position = findDesktopOverviewWidgetPosition(current.widgets, definition.defaultWidth, definition.defaultHeight);
+            const widget: DesktopOverviewWidgetLayout = {
+                id: createClientSessionId(),
+                type,
+                ...position,
+                w: definition.defaultWidth,
+                h: definition.defaultHeight,
+                settings: { ...definition.defaultSettings },
+            };
+
+            return {
+                ...current,
+                widgets: [...current.widgets, widget],
+            };
         });
     }
 
-    function save(): void {
-        showSnackbarMessage('Overview layout saved');
+    function duplicateWidget(widget: DesktopOverviewWidgetLayout): void {
+        setDraftLayout((current) => {
+            const position = findDesktopOverviewWidgetDuplicatePosition(current.widgets, widget);
+            const duplicated: DesktopOverviewWidgetLayout = {
+                ...cloneWidget(widget),
+                id: createClientSessionId(),
+                ...position,
+            };
+            const widgets = resolveDesktopOverviewWidgetCollisions([...current.widgets, duplicated], duplicated.id);
+
+            return {
+                ...current,
+                widgets: compactDesktopOverviewWidgets(widgets, duplicated.id),
+            };
+        });
     }
 
-    return (
-        <div className="flex flex-col gap-4 p-4">
-            <section className="folio-panel">
-                <div className="folio-panel__title">
-                    <span>Edit Overview</span>
-                    <div className="ms-auto">
-                        <button
-                            type="button"
-                            className={cn('folio-btn folio-btn--tonal', showPreview && 'folio-btn--primary')}
-                            aria-pressed={showPreview}
-                            onClick={() => setShowPreview((value) => !value)}
-                        >
-                            <MdiIcon path={showPreview ? mdiEyeOffOutline : mdiEyeOutline} size={18} />
-                            Preview
-                        </button>
-                        <button type="button" className="folio-btn folio-btn--primary ms-2" onClick={save}>
-                            <MdiIcon path={mdiContentSaveOutline} size={18} />
-                            Save
-                        </button>
-                    </div>
-                </div>
+    function removeWidget(id: string): void {
+        setDraftLayout((current) => ({
+            ...current,
+            widgets: compactDesktopOverviewWidgets(current.widgets.filter((widget) => widget.id !== id)),
+        }));
+    }
 
-                <hr className="folio-divider" />
+    function saveWidgetSettings(settings: Record<string, OverviewWidgetSettingValue>): void {
+        if (!configuringWidget) {
+            return;
+        }
 
-                <div className="setting-item-group">
-                    {widgets.map((widget, index) => (
-                        <div key={widget.id} className="setting-item">
-                            <div className="folio-item-icon bg-primary/10 text-primary">
-                                <MdiIcon path={WIDGET_ICONS[widget.type] ?? mdiChartLine} size={18} />
-                            </div>
+        setDraftLayout((current) => ({
+            ...current,
+            widgets: current.widgets.map((widget) => widget.id === configuringWidget.id ? { ...widget, settings } : widget),
+        }));
+        setConfiguringWidget(null);
+    }
 
-                            <div className="min-w-0 flex-1">
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <span className="text-body-medium text-truncate">{widget.name}</span>
-                                    <span className="folio-chip">
-                                        {widget.width}×{widget.height}
-                                    </span>
-                                    {widget.caption && (
-                                        <span className="text-body-small text-medium-emphasis">{widget.caption}</span>
-                                    )}
-                                </div>
-                            </div>
+    function clearLayout(): void {
+        if (!draftLayout.widgets.length || !window.confirm('Clear all widgets from the layout?')) {
+            return;
+        }
 
-                            <SettingSwitch checked={widget.visible} onChange={() => toggleVisible(widget.id)} />
+        setDraftLayout({ widgets: [] });
+    }
 
-                            <div className="flex gap-1">
-                                <button
-                                    type="button"
-                                    className="folio-btn folio-btn--icon"
-                                    aria-label={`Move ${widget.name} up`}
-                                    disabled={index === 0}
-                                    onClick={() => moveWidget(widget.id, -1)}
-                                >
-                                    <MdiIcon path={mdiChevronUp} size={20} />
-                                </button>
-                                <button
-                                    type="button"
-                                    className="folio-btn folio-btn--icon"
-                                    aria-label={`Move ${widget.name} down`}
-                                    disabled={index === widgets.length - 1}
-                                    onClick={() => moveWidget(widget.id, 1)}
-                                >
-                                    <MdiIcon path={mdiChevronDown} size={20} />
-                                </button>
-                            </div>
-                        </div>
-                    ))}
-                </div>
+    function resetLayout(): void {
+        if (!window.confirm('Reset the layout to its default value?')) {
+            return;
+        }
 
-                {showPreview && (
+        setDraftLayout(cloneDesktopOverviewLayout(DEFAULT_DESKTOP_OVERVIEW_LAYOUT));
+    }
+
+    function exportLayout(): void {
+        const blob = new Blob([serializeDesktopOverviewLayout(draftLayout, true)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'folio-overview-layout.json';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+    }
+
+    function importLayout(): void {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = '.json,application/json';
+        input.onchange = async () => {
+            const file = input.files?.[0];
+
+            if (!file) {
+                return;
+            }
+
+            try {
+                setDraftLayout(normalizeDesktopOverviewLayout(JSON.parse(await file.text())));
+                showSnackbarMessage('Layout imported');
+            } catch {
+                showSnackbarMessage('Layout import failed. Please make sure the layout is valid and try again.');
+            }
+        };
+        input.click();
+    }
+
+    const toolbar = (
+        <>
+            <button type="button" className="folio-nav-btn" aria-label="Save" title="Save" onClick={save}>
+                <MdiIcon path={mdiContentSaveOutline} size={22} />
+            </button>
+            <button type="button" className="folio-nav-btn ms-1" aria-label="Cancel" title="Cancel" onClick={cancel}>
+                <MdiIcon path={mdiClose} size={22} />
+            </button>
+            <Menu
+                align="end"
+                trigger={({ toggle }) => (
+                    <button type="button" className="folio-nav-btn ms-1" aria-label="More" title="More" onClick={toggle}>
+                        <MdiIcon path={mdiDotsVertical} size={22} />
+                    </button>
+                )}
+            >
+                {(close) => (
                     <>
-                        <hr className="folio-divider" />
-                        <div className="p-4">
-                            {visibleWidgets.length > 0 ? (
-                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                                    {visibleWidgets.map((widget) => (
-                                        <GlassCard key={widget.id} className="rounded-[12px]">
-                                            <div className="flex flex-col gap-3 p-4">
-                                                <div className="flex items-center gap-2.5">
-                                                    <MdiIcon
-                                                        path={WIDGET_ICONS[widget.type] ?? mdiChartLine}
-                                                        size={20}
-                                                        className="text-primary"
-                                                    />
-                                                    <span className="text-title-small text-truncate">{widget.name}</span>
-                                                </div>
-                                                <div className="flex flex-wrap items-center gap-2">
-                                                    <span className="folio-chip">
-                                                        {widget.width}×{widget.height}
-                                                    </span>
-                                                    {widget.caption && (
-                                                        <span className="text-body-small text-medium-emphasis">
-                                                            {widget.caption}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                            </div>
-                                        </GlassCard>
-                                    ))}
-                                </div>
-                            ) : (
-                                <div className="py-8 text-center text-body-medium text-medium-emphasis">
-                                    No visible widgets
-                                </div>
-                            )}
-                        </div>
+                        {Object.values(DESKTOP_OVERVIEW_WIDGET_DEFINITIONS)
+                            .filter((definition) => definition.type !== OverviewWidgetType.AddTransactionButton)
+                            .map((definition) => (
+                                <button
+                                    key={definition.type}
+                                    type="button"
+                                    className="folio-menu__item"
+                                    onClick={() => { close(); addWidget(definition.type); }}
+                                >
+                                    <MdiIcon path={mdiPlus} size={18} /> {definition.name}
+                                </button>
+                            ))}
+                        <hr className="folio-divider my-1" />
+                        <button type="button" className="folio-menu__item" onClick={() => { close(); clearLayout(); }}>
+                            <MdiIcon path={mdiDeleteSweepOutline} size={18} /> Clear Layout
+                        </button>
+                        <hr className="folio-divider my-1" />
+                        <button type="button" className="folio-menu__item" onClick={() => { close(); importLayout(); }}>
+                            <MdiIcon path={mdiApplicationImport} size={18} /> Import Layout
+                        </button>
+                        <button type="button" className="folio-menu__item" onClick={() => { close(); exportLayout(); }}>
+                            <MdiIcon path={mdiApplicationExport} size={18} /> Export Layout
+                        </button>
+                        <hr className="folio-divider my-1" />
+                        <button type="button" className="folio-menu__item" onClick={() => { close(); resetLayout(); }}>
+                            <MdiIcon path={mdiRestore} size={18} /> Reset to Default
+                        </button>
                     </>
                 )}
-            </section>
-        </div>
+            </Menu>
+        </>
+    );
+
+    return (
+        <PageLayout navItems={null} noNavbar toolbar={toolbar}>
+            <OverviewDashboard
+                layout={draftLayout}
+                editing
+                onChange={setDraftLayout}
+                onAdd={() => addWidget(OverviewWidgetType.CurrentMonthOverview)}
+                onConfigure={setConfiguringWidget}
+                onDuplicate={duplicateWidget}
+                onRemove={removeWidget}
+            />
+            {configuringWidget && (
+                <WidgetSettingsDialog
+                    widget={configuringWidget}
+                    onSave={saveWidgetSettings}
+                    onClose={() => setConfiguringWidget(null)}
+                />
+            )}
+        </PageLayout>
     );
 }

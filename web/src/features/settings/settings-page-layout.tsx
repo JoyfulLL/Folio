@@ -1,4 +1,4 @@
-import { Fragment } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { MdiIcon } from '@/app/mdi-icon';
 import { PageLayout } from '@/components/desktop/page-layout';
@@ -62,8 +62,8 @@ const SETTINGS_NAV_SECTIONS: SettingsNavSection[] = [
     },
 ];
 
-export function SettingsPageLayout() {
-    const navItems = (
+function settingsNavItems() {
+    return (
         <>
             {SETTINGS_NAV_SECTIONS.map((section) => (
                 <Fragment key={section.title}>
@@ -84,10 +84,16 @@ export function SettingsPageLayout() {
             ))}
         </>
     );
+}
 
+export function SettingsPageFrame({ children }: { children: ReactNode }) {
     return (
-        <PageLayout navItems={navItems}>
-            <Outlet />
+        <PageLayout navItems={settingsNavItems()}>
+            {children}
         </PageLayout>
     );
+}
+
+export function SettingsPageLayout() {
+    return <SettingsPageFrame><Outlet /></SettingsPageFrame>;
 }

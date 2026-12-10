@@ -1,170 +1,245 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { MdiIcon } from '@/app/mdi-icon';
 import { Menu } from '@/shared/components/menu';
 import { cn } from '@/shared/lib/utils';
 import { showSnackbarMessage } from '@/shared/components/snackbar';
-import { request, uploadRequest } from '@/api/client';
+import { ApiError } from '@/api/client';
+import { KnownErrorCode } from '@/consts/api';
+import { listAccounts } from '@/api/accounts';
+import { listCategories } from '@/api/categories';
+import { listTags } from '@/api/tags';
+import {
+    addTransaction,
+    deleteTransaction,
+    getTransaction,
+    modifyTransaction,
+    removeUnusedTransactionPicture,
+    uploadTransactionPicture,
+} from '@/api/transactions';
+import {
+    addTemplate,
+    deleteTemplate,
+    getTemplate,
+    modifyTemplate,
+    TEMPLATE_TYPE_NORMAL,
+    TEMPLATE_TYPE_SCHEDULE,
+} from '@/api/templates';
 import type {
     AccountInfoResponse,
     TransactionCategoryInfoResponse,
+    TransactionInfoResponse,
     TransactionTagInfoResponse,
+    TransactionTemplateInfoResponse,
 } from '@/api/types';
-import { ItemIcon } from '@/components/base/item-icon';
-import { ApiError } from '@/api/client';
-import { getCurrencySymbol } from '@/shared/lib/money';
+import { MobileNavbarPortal } from '@/features/mobile/mobile-navbar-portal';
+import { TransactionTagSelectionSheet } from '@/features/mobile/sheets/tag-schedule-sheets';
+import { focusAmountInput } from '@/features/mobile/amount-keyboard';
+import { evaluateExpressionToAmount } from '@/lib/evaluator';
+import { getTimezoneOffsetMinutes } from '@/lib/timezones';
+import { getImageUploadErrorMessage, normalizeImageToJpeg } from '@/lib/heic';
+import { compressJpgImageByQuality, imageUploadQualityTypeFromPreference } from '@/lib/image';
+import { useAppPreferences } from '@/lib/app-preferences';
+import { KnownFileType } from '@/core/file';
+import { resolveBackendAssetUrl } from '@/lib/web';
+import { centsToNumber } from '@/shared/lib/money';
 import { useTransactionsStore } from '@/stores/transactions';
-import { TRANSACTION_TYPE_EXPENSE, TRANSACTION_TYPE_INCOME, TRANSACTION_TYPE_TRANSFER } from '@/features/transactions/transaction-utils';
+import { createClientSessionId } from '@/shared/lib/id';
 import {
-    mdiChevronDown,
-    mdiClose,
-    mdiImagePlusOutline,
-    mdiMapMarkerOutline,
-    mdiTrashCanOutline,
-} from '@mdi/js';
+    formatTransactionDate,
+    formatTransactionTime,
+    getTransactionViewType,
+} from '@/features/transactions/transaction-utils';
+import {
+    CATEGORY_TYPE_IDS,
+    TYPE_IDS,
+    extractPictures,
+    findPrimaryCategory,
+    findTimezoneByOffset,
+    geoLocationPayload,
+    nowDateString,
+    nowTimeString,
+    toAmountCents,
+    unixSecondsFor,
+    visibleChildren,
+} from './add-transaction-utils';
+import type { SaveAction, TransactionType } from './add-transaction-utils';
+import {
+    TransactionBasicInfoFields,
+    TransactionMapTab,
+    TransactionPicturesTab,
+    type TransactionFormActions,
+    type TransactionFormValues,
+} from './transaction-form-fields';
+import { TransactionFormFooter } from './transaction-form-footer';
+import { mdiCheck, mdiClose, mdiDotsVertical, mdiPencilOutline } from '@mdi/js';
 
-type TransactionType = 'expense' | 'income' | 'transfer';
-type SaveAction = 'close' | 'addNew' | 'keepCurrent';
-
-const TYPE_IDS: Record<TransactionType, number> = {
-    expense: TRANSACTION_TYPE_EXPENSE,
-    income: TRANSACTION_TYPE_INCOME,
-    transfer: TRANSACTION_TYPE_TRANSFER,
-};
-
-interface TimeZoneOption {
-    label: string;
-    offset: number;
+export interface TransactionTemplateEditTarget {
+    /** Template id when editing; omit when adding a new template. */
+    id?: string;
+    /** TEMPLATE_TYPE_NORMAL (1) or TEMPLATE_TYPE_SCHEDULE (2). */
+    templateType: number;
 }
 
-const TIMEZONE_OPTIONS: TimeZoneOption[] = [
-    { label: 'UTC+09 (Asia/Tokyo)', offset: 540 },
-    { label: 'UTC+08 (Asia/Shanghai)', offset: 480 },
-    { label: 'UTC+07 (Asia/Bangkok)', offset: 420 },
-    { label: 'UTC+00 (UTC)', offset: 0 },
-    { label: 'UTC-05 (America/New_York)', offset: -300 },
-    { label: 'UTC-08 (America/Los_Angeles)', offset: -480 },
-];
-
-function nowDateString(): string {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+interface AddTransactionDialogProps {
+    editingTransaction?: TransactionInfoResponse | null;
+    /** Prefill a new transaction from a saved normal template. */
+    templateId?: string | null;
+    /** Edit or create a transaction template with the same form. */
+    template?: TransactionTemplateEditTarget | null;
+    onClose?: () => void;
+    initialViewMode?: 'view' | 'edit';
+    /** Render the form as a full mobile page instead of a modal sheet. */
+    pageMode?: boolean;
+    /** Mount the modal sheet on document.body to escape transformed page containers. */
+    portal?: boolean;
 }
 
-function nowTimeString(): string {
-    const now = new Date();
-    return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-}
-
-function getDefaultTimeZoneOption(): TimeZoneOption {
-    const offset = -new Date().getTimezoneOffset();
-    return TIMEZONE_OPTIONS.find((option) => option.offset === offset) ?? TIMEZONE_OPTIONS[0];
-}
-
-function roundAmount(value: string): string {
-    const numeric = Number.parseFloat(value);
-    if (!Number.isFinite(numeric)) {
-        return '';
-    }
-    return numeric.toFixed(2);
-}
-
-interface FieldProps {
-    label: string;
-    full?: boolean;
-    children: ReactNode;
-}
-
-function Field({ label, full = false, children }: FieldProps) {
-    return (
-        <div className={cn('folio-dialog__field', full && 'folio-dialog__field--full')}>
-            <span className="folio-dialog__field-label">{label}</span>
-            {children}
-        </div>
-    );
-}
-
-interface CategorySelectProps {
-    categories: TransactionCategoryInfoResponse[];
-    value: string;
-    onChange: (id: string) => void;
-}
-
-function CategorySelect({ categories, value, onChange }: CategorySelectProps) {
-    const selected = categories.find((category) => category.id === value);
-
-    return (
-        <Menu
-            portal
-            className="w-full"
-            trigger={({ toggle }) => (
-                <button type="button" className="folio-select folio-select--button" onClick={toggle}>
-                    {selected ? (
-                        <span className="flex min-w-0 items-center gap-2">
-                            <ItemIcon type="category" iconType={selected.iconType} iconId={selected.icon} color={selected.color} size={24} />
-                            <span className="text-truncate">{selected.name}</span>
-                        </span>
-                    ) : (
-                        <span className="text-medium-emphasis">Category</span>
-                    )}
-                </button>
-            )}
-        >
-            {(close) => (
-                <>
-                    {categories.map((category) => (
-                        <button
-                            key={category.id}
-                            type="button"
-                            className="folio-menu__item"
-                            onClick={() => {
-                                onChange(category.id);
-                                close();
-                            }}
-                        >
-                            <ItemIcon type="category" iconType={category.iconType} iconId={category.icon} color={category.color} size={24} />
-                            {category.name}
-                        </button>
-                    ))}
-                </>
-            )}
-        </Menu>
-    );
-}
-
-export function AddTransactionDialog() {
-    const show = useTransactionsStore((state) => state.showAddDialog);
-    const closeDialog = useTransactionsStore((state) => state.closeAddDialog);
+export function AddTransactionDialog({
+    editingTransaction,
+    templateId,
+    template,
+    onClose,
+    initialViewMode = 'edit',
+    pageMode = false,
+    portal = false,
+}: AddTransactionDialogProps = {}) {
+    const storeShow = useTransactionsStore((state) => state.showAddDialog);
+    const closeStoreDialog = useTransactionsStore((state) => state.closeAddDialog);
     const requestRefresh = useTransactionsStore((state) => state.requestRefresh);
+    const isEditing = !!editingTransaction;
+    const isTemplateMode = template !== undefined && template !== null;
+    const templateType = template?.templateType ?? TEMPLATE_TYPE_NORMAL;
+    const isScheduleTemplate = templateType === TEMPLATE_TYPE_SCHEDULE;
+    const show = pageMode || isEditing || storeShow || isTemplateMode;
+    const closeDialog = onClose ?? closeStoreDialog;
+    const [viewMode, setViewMode] = useState<'view' | 'edit'>(initialViewMode);
+    const readOnly = isEditing && viewMode === 'view' && !isTemplateMode;
 
     const [accounts, setAccounts] = useState<AccountInfoResponse[]>([]);
-    const [categoryGroups, setCategoryGroups] = useState<Record<number, TransactionCategoryInfoResponse[]>>({});
+    const [categoryGroups, setCategoryGroups] = useState<Record<string, TransactionCategoryInfoResponse[]>>({});
     const [tags, setTags] = useState<TransactionTagInfoResponse[]>([]);
 
     const [type, setType] = useState<TransactionType>('expense');
     const [activeTab, setActiveTab] = useState<'basicInfo' | 'map' | 'pictures'>('basicInfo');
     const [amount, setAmount] = useState('');
+    const [formulaMode, setFormulaMode] = useState(false);
+    const [formula, setFormula] = useState('');
     const [transferInAmount, setTransferInAmount] = useState('');
     const [categoryId, setCategoryId] = useState('');
     const [accountId, setAccountId] = useState('');
     const [toAccountId, setToAccountId] = useState('');
     const [date, setDate] = useState(nowDateString);
     const [time, setTime] = useState(nowTimeString);
-    const [timeZoneLabel, setTimeZoneLabel] = useState('');
+    const [timeZoneName, setTimeZoneName] = useState('');
     const [geoLocation, setGeoLocation] = useState('');
-    const [tagText, setTagText] = useState('');
+    const [tagIds, setTagIds] = useState<string[]>([]);
+    const [showTagSheet, setShowTagSheet] = useState(false);
     const [description, setDescription] = useState('');
-    const [pictures, setPictures] = useState<File[]>([]);
+    // Uploaded transaction pictures, id + `originalUrl` (server-generated
+    // scoped token URL), exactly like the original Vue app's transaction
+    // model. Existing pictures and newly uploaded ones share this list.
+    const [pictures, setPictures] = useState<{ pictureId: string; originalUrl: string }[]>([]);
+    const [uploadingPicture, setUploadingPicture] = useState(false);
+    const [removingPictureId, setRemovingPictureId] = useState('');
     const [saving, setSaving] = useState(false);
 
+    const [templateName, setTemplateName] = useState('');
+    const [scheduledFrequencyType, setScheduledFrequencyType] = useState(0);
+    const [scheduledFrequency, setScheduledFrequency] = useState('');
+    const [scheduledStartDate, setScheduledStartDate] = useState('');
+    const [scheduledEndDate, setScheduledEndDate] = useState('');
+    const [hideAmount, setHideAmount] = useState(false);
+
     const amountInputRef = useRef<HTMLInputElement>(null);
+    // Reuse a single idempotency key per form session so a timed-out retry or a
+    // double tap cannot create duplicate transactions on the backend.
+    const clientSessionIdRef = useRef<string | null>(null);
+    // Synchronous re-entry guard; React state updates are async and cannot stop
+    // two rapid clicks from both passing the `saving` check.
+    const submittingRef = useRef(false);
+
+    function getClientSessionId(): string {
+        if (!clientSessionIdRef.current) {
+            clientSessionIdRef.current = createClientSessionId();
+        }
+        return clientSessionIdRef.current;
+    }
+
+    function resetClientSessionId(): void {
+        clientSessionIdRef.current = null;
+    }
+
+    function applyTransaction(
+        item: TransactionInfoResponse,
+        categoryList: Record<string, TransactionCategoryInfoResponse[]>,
+    ): void {
+        const viewType = getTransactionViewType(item);
+
+        setType(viewType === 'income' ? 'income' : viewType === 'transfer' ? 'transfer' : 'expense');
+        setAmount(centsToNumber(item.sourceAmount).toString());
+        setFormulaMode(false);
+        setFormula('');
+        setTransferInAmount(centsToNumber(item.destinationAmount || item.sourceAmount).toString());
+
+        let initialCategoryId = item.categoryId && item.categoryId !== '0' ? item.categoryId : '';
+        const primary = findPrimaryCategory(Object.values(categoryList).flat(), initialCategoryId);
+        // Only remap when the stored id is a primary category (transactions and
+        // templates must reference a leaf); keep an existing leaf selection.
+        if (primary && primary.id === initialCategoryId) {
+            initialCategoryId = visibleChildren(primary)[0]?.id ?? '';
+        }
+        setCategoryId(initialCategoryId);
+        setAccountId(item.sourceAccountId);
+        setToAccountId(item.destinationAccountId && item.destinationAccountId !== '0' ? item.destinationAccountId : '');
+        setDate(formatTransactionDate(item));
+        setTime(formatTransactionTime(item));
+        setTimeZoneName(item.timeZone ?? findTimezoneByOffset(item.utcOffset, item.time));
+        setGeoLocation(item.geoLocation ?? '');
+        setTagIds(item.tagIds ?? []);
+        setDescription(item.comment ?? '');
+        setPictures(extractPictures(item.pictures));
+    }
+
+    function applyTemplate(
+        item: TransactionTemplateInfoResponse,
+        categoryList: Record<string, TransactionCategoryInfoResponse[]>,
+    ): void {
+        applyTransaction({
+            ...item,
+            time: Math.floor(Date.now() / 1000),
+            timeZone: undefined,
+            utcOffset: -new Date().getTimezoneOffset(),
+        }, categoryList);
+        setTemplateName(item.name);
+        setHideAmount(!!item.hideAmount);
+        setTimeZoneName(item.timeZone ?? '');
+        setScheduledFrequencyType(item.scheduledFrequencyType ?? 0);
+        setScheduledFrequency(item.scheduledFrequency ?? '');
+        setScheduledStartDate(item.scheduledStartDate ?? '');
+        setScheduledEndDate(item.scheduledEndDate ?? '');
+    }
+
+    useEffect(() => {
+        setViewMode(initialViewMode);
+    }, [editingTransaction?.id, initialViewMode]);
+
+    // Focus synchronously during the commit phase so mobile browsers still see
+    // the user activation from tapping "+" / "Add" and open the numeric keyboard.
+    useLayoutEffect(() => {
+        if (show && viewMode === 'edit') {
+            focusAmountInput(amountInputRef.current);
+        }
+    }, [show, viewMode]);
 
     useEffect(() => {
         if (!show) {
             return;
         }
 
-        document.body.style.overflow = 'hidden';
-        amountInputRef.current?.focus();
+        if (!pageMode) {
+            document.body.style.overflow = 'hidden';
+        }
 
         const onKeyDown = (event: KeyboardEvent) => {
             if (event.key === 'Escape') {
@@ -177,7 +252,6 @@ export function AddTransactionDialog() {
             document.body.style.overflow = '';
             document.removeEventListener('keydown', onKeyDown);
         };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [show]);
 
     useEffect(() => {
@@ -189,10 +263,13 @@ export function AddTransactionDialog() {
 
         async function loadReferences(): Promise<void> {
             try {
-                const [accountList, categoryList, tagList] = await Promise.all([
-                    request<AccountInfoResponse[]>('get', 'v1/accounts/list.json?visible_only=true'),
-                    request<Record<number, TransactionCategoryInfoResponse[]>>('get', 'v1/transaction/categories/list.json'),
-                    request<TransactionTagInfoResponse[]>('get', 'v1/transaction/tags/list.json'),
+                const [accountList, categoryList, tagList, detail, prefillTemplate, templateDetail] = await Promise.all([
+                    listAccounts({ visibleOnly: true }),
+                    listCategories(),
+                    listTags(),
+                    editingTransaction ? getTransaction(editingTransaction.id, true) : Promise.resolve(null),
+                    !editingTransaction && templateId ? getTemplate(templateId) : Promise.resolve(null),
+                    isTemplateMode && template?.id ? getTemplate(template.id) : Promise.resolve(null),
                 ]);
 
                 if (cancelled) {
@@ -202,11 +279,27 @@ export function AddTransactionDialog() {
                 setAccounts(accountList);
                 setCategoryGroups(categoryList);
                 setTags(tagList);
-                setAccountId(accountList[0]?.id ?? '');
-                setTimeZoneLabel(getDefaultTimeZoneOption().label);
+
+                if (detail) {
+                    applyTransaction(detail, categoryList);
+                } else if (templateDetail) {
+                    applyTemplate(templateDetail, categoryList);
+                } else if (prefillTemplate) {
+                    // Templates store no transaction time. Like the Vue app, start
+                    // from the current time while keeping the template's other fields.
+                    applyTransaction({
+                        ...prefillTemplate,
+                        time: Math.floor(Date.now() / 1000),
+                        timeZone: undefined,
+                        utcOffset: -new Date().getTimezoneOffset(),
+                    }, categoryList);
+                } else {
+                    setAccountId(accountList[0]?.id ?? '');
+                    setTimeZoneName('');
+                }
             } catch (err) {
                 if (!cancelled) {
-                    showSnackbarMessage(err instanceof ApiError ? err.errorMessage : 'Unable to load accounts and categories');
+                    showSnackbarMessage(err instanceof ApiError ? err.errorMessage : 'Unable to load transaction form data');
                 }
             }
         }
@@ -215,33 +308,60 @@ export function AddTransactionDialog() {
         return () => {
             cancelled = true;
         };
-    }, [show]);
+    }, [show, editingTransaction, templateId, template?.id]);
 
-    const timeZoneOption = TIMEZONE_OPTIONS.find((option) => option.label === timeZoneLabel) ?? getDefaultTimeZoneOption();
-    const categories = (categoryGroups[TYPE_IDS[type]] ?? []).filter((category) => !category.hidden);
+    const transactionUnixSeconds = useMemo(() => unixSecondsFor(date, time), [date, time]);
+    const utcOffset = useMemo(
+        () => getTimezoneOffsetMinutes(transactionUnixSeconds, timeZoneName || undefined),
+        [transactionUnixSeconds, timeZoneName],
+    );
+    const categories = useMemo(
+        () => (categoryGroups[String(CATEGORY_TYPE_IDS[type])] ?? []).filter((category) => !category.hidden),
+        [categoryGroups, type],
+    );
+    const selectableCategories = useMemo(
+        () => categories.flatMap(visibleChildren),
+        [categories],
+    );
+
+    useEffect(() => {
+        if (show && selectableCategories.length > 0 && !selectableCategories.some((category) => category.id === categoryId)) {
+            setCategoryId(selectableCategories[0].id);
+        }
+    }, [show, selectableCategories, categoryId]);
 
     const inputInvalid =
-        !amount.trim() || !Number.isFinite(Number(amount)) || Number(amount) <= 0
-        || (type !== 'transfer' && !categoryId)
+        (isTemplateMode && !templateName.trim())
+        || !amount.trim() || !Number.isFinite(Number(amount)) || Number(amount) <= 0
+        || !categoryId
         || !accountId
         || (type === 'transfer' && (!toAccountId || toAccountId === accountId))
-        || !date
+        || (!isTemplateMode && !date)
         || saving;
 
     function resetForm(): void {
         setType('expense');
         setActiveTab('basicInfo');
         setAmount('');
+        setFormulaMode(false);
+        setFormula('');
         setTransferInAmount('');
         setCategoryId('');
         setToAccountId('');
         setDate(nowDateString());
         setTime(nowTimeString());
-        setTimeZoneLabel(getDefaultTimeZoneOption().label);
+        setTimeZoneName('');
         setGeoLocation('');
-        setTagText('');
+        setTagIds([]);
         setDescription('');
         setPictures([]);
+        setTemplateName('');
+        setHideAmount(false);
+        setScheduledFrequencyType(0);
+        setScheduledFrequency('');
+        setScheduledStartDate('');
+        setScheduledEndDate('');
+        resetClientSessionId();
     }
 
     function cancel(): void {
@@ -250,44 +370,46 @@ export function AddTransactionDialog() {
     }
 
     function computeTimeSeconds(): number {
-        const localSeconds = Math.floor(Date.parse(`${date}T${time}:00`) / 1000);
-        return localSeconds - timeZoneOption.offset * 60;
+        return transactionUnixSeconds - utcOffset * 60;
     }
 
-    function resolveTagIds(): string[] {
-        const names = tagText.split(',').map((tag) => tag.trim().toLowerCase()).filter(Boolean);
-        if (names.length === 0) {
-            return [];
-        }
-        const ids: string[] = [];
-        for (const tag of tags) {
-            if (names.includes(tag.name.toLowerCase())) {
-                ids.push(tag.id);
+    function enterFormulaMode(): void {
+        setFormula(amount);
+        setFormulaMode(true);
+        window.requestAnimationFrame(() => amountInputRef.current?.focus());
+    }
+
+    function exitFormulaMode(): void {
+        setFormula('');
+        setFormulaMode(false);
+        window.requestAnimationFrame(() => amountInputRef.current?.focus());
+    }
+
+    function calculateFormula(): void {
+        try {
+            const result = evaluateExpressionToAmount(formula)?.toSafeIntegerNumber();
+
+            if (!result || !Number.isFinite(result)) {
+                showSnackbarMessage('Formula is invalid');
+                return;
             }
+
+            setAmount(centsToNumber(result).toString());
+            setFormula('');
+            setFormulaMode(false);
+        } catch (error) {
+            showSnackbarMessage(error instanceof Error ? error.message : 'Formula is invalid');
         }
-        return ids;
-    }
-
-    async function uploadPictures(): Promise<string[]> {
-        const ids: string[] = [];
-        const clientSessionId = crypto.randomUUID();
-
-        for (const picture of pictures) {
-            const formData = new FormData();
-            formData.append('picture', picture);
-            formData.append('clientSessionId', clientSessionId);
-            const response = await uploadRequest<{ pictureId: string; originalUrl: string }>('v1/transaction/pictures/upload.json', formData);
-            ids.push(response.pictureId);
-        }
-
-        return ids;
     }
 
     function validate(): string | null {
+        if (isTemplateMode && !templateName.trim()) {
+            return 'Please input the template name';
+        }
         if (!amount.trim() || !Number.isFinite(Number(amount)) || Number(amount) <= 0) {
             return 'Please input the amount';
         }
-        if (type !== 'transfer' && !categoryId) {
+        if (!categoryId) {
             return 'Please select the category';
         }
         if (!accountId) {
@@ -301,10 +423,86 @@ export function AddTransactionDialog() {
                 return 'The destination account must be different from the source account';
             }
         }
-        if (!date) {
+        if (!isTemplateMode && !date) {
             return 'Please input the transaction time';
         }
         return null;
+    }
+
+    async function saveTemplate(): Promise<void> {
+        const error = validate();
+        if (error) {
+            showSnackbarMessage(error);
+            return;
+        }
+        if (submittingRef.current) {
+            return;
+        }
+
+        submittingRef.current = true;
+        setSaving(true);
+
+        try {
+            const scheduleFields = templateType === TEMPLATE_TYPE_SCHEDULE
+                ? {
+                    scheduledFrequencyType,
+                    scheduledFrequency: scheduledFrequencyType === 0 ? '' : scheduledFrequency,
+                    scheduledStartDate: scheduledStartDate || undefined,
+                    scheduledEndDate: scheduledEndDate || undefined,
+                    timeZone: timeZoneName || Intl.DateTimeFormat().resolvedOptions().timeZone,
+                    utcOffset,
+                }
+                : {};
+            const payload = {
+                templateType,
+                name: templateName.trim(),
+                type: TYPE_IDS[type],
+                categoryId,
+                sourceAccountId: accountId,
+                destinationAccountId: type === 'transfer' ? toAccountId : '0',
+                sourceAmount: toAmountCents(amount),
+                destinationAmount: type === 'transfer' ? toAmountCents(transferInAmount || amount) : 0,
+                hideAmount,
+                tagIds,
+                comment: description.trim(),
+                ...scheduleFields,
+            };
+
+            if (template?.id) {
+                await modifyTemplate({ ...payload, id: template.id });
+                showSnackbarMessage('Template has been updated');
+            } else {
+                await addTemplate({ ...payload, clientSessionId: getClientSessionId() });
+                resetClientSessionId();
+                showSnackbarMessage('Template has been added');
+            }
+
+            closeDialog();
+        } catch (err) {
+            showSnackbarMessage(err instanceof ApiError ? err.errorMessage : 'Failed to save the template');
+        } finally {
+            submittingRef.current = false;
+            setSaving(false);
+        }
+    }
+
+    async function removeTemplate(): Promise<void> {
+        if (!template?.id || !window.confirm('Delete this template?') || submittingRef.current) {
+            return;
+        }
+
+        submittingRef.current = true;
+        setSaving(true);
+        try {
+            await deleteTemplate(template.id);
+            showSnackbarMessage('Template has been deleted');
+            closeDialog();
+        } catch (err) {
+            showSnackbarMessage(err instanceof ApiError ? err.errorMessage : 'Failed to delete template');
+        } finally {
+            submittingRef.current = false;
+            setSaving(false);
+        }
     }
 
     async function save(action: SaveAction): Promise<void> {
@@ -313,30 +511,52 @@ export function AddTransactionDialog() {
             showSnackbarMessage(error);
             return;
         }
+        if (submittingRef.current) {
+            return;
+        }
 
+        submittingRef.current = true;
         setSaving(true);
 
         try {
-            const sourceAmount = roundAmount(amount);
-            const destinationAmount = type === 'transfer' ? roundAmount(transferInAmount || amount) : sourceAmount;
-
-            const pictureIds = pictures.length > 0 ? await uploadPictures() : [];
-
-            await request('post', 'v1/transactions/add.json', {
+            const sourceAmount = toAmountCents(amount);
+            const destinationAmount = type === 'transfer' ? toAmountCents(transferInAmount || amount) : 0;
+            // Pictures are uploaded when the user picks them (same as the Vue
+            // app), so saving only references their ids.
+            const pictureIds = pictures.map((picture) => picture.pictureId);
+            const payload = {
                 type: TYPE_IDS[type],
-                categoryId: type === 'transfer' ? '' : categoryId,
+                categoryId,
                 time: computeTimeSeconds(),
-                utcOffset: timeZoneOption.offset,
+                utcOffset,
+                geoLocation: geoLocationPayload(geoLocation),
                 sourceAccountId: accountId,
-                destinationAccountId: type === 'transfer' ? toAccountId : '',
+                destinationAccountId: type === 'transfer' ? toAccountId : '0',
                 sourceAmount,
                 destinationAmount,
-                hideAmount: false,
-                tagIds: resolveTagIds(),
+                hideAmount: isEditing ? !!editingTransaction?.hideAmount : false,
+                tagIds,
                 pictureIds,
                 comment: description.trim(),
-                clientSessionId: crypto.randomUUID(),
+            };
+
+            if (isEditing && editingTransaction) {
+                await modifyTransaction({
+                    ...payload,
+                    id: editingTransaction.id,
+                });
+                showSnackbarMessage('Transaction has been updated');
+                requestRefresh();
+                closeDialog();
+                return;
+            }
+
+            await addTransaction({
+                ...payload,
+                clientSessionId: getClientSessionId(),
             });
+            // The add succeeded: the next transaction must use a fresh key.
+            resetClientSessionId();
 
             showSnackbarMessage('Transaction has been added');
             requestRefresh();
@@ -348,299 +568,426 @@ export function AddTransactionDialog() {
 
                 if (action === 'addNew') {
                     setAmount('');
+                    setFormulaMode(false);
+                    setFormula('');
                     setTransferInAmount('');
                     setCategoryId('');
-                    setTagText('');
+                    setTagIds([]);
                     setDescription('');
                     setGeoLocation('');
                     setPictures([]);
                 }
             }
         } catch (err) {
-            showSnackbarMessage(err instanceof ApiError ? err.errorMessage : 'Unable to add the transaction');
+            showSnackbarMessage(err instanceof ApiError ? err.errorMessage : `Unable to ${isEditing ? 'update' : 'add'} the transaction`);
         } finally {
+            submittingRef.current = false;
             setSaving(false);
         }
     }
 
-    function addPicture(event: React.ChangeEvent<HTMLInputElement>): void {
-        const file = event.target.files?.[0];
-        if (file) {
-            setPictures((current) => [...current, file]);
+    async function removeCurrent(): Promise<void> {
+        if (!editingTransaction || !window.confirm('Delete this transaction?') || submittingRef.current) {
+            return;
         }
-        event.target.value = '';
+
+        submittingRef.current = true;
+        setSaving(true);
+        try {
+            await deleteTransaction(editingTransaction.id);
+            showSnackbarMessage('Transaction deleted');
+            requestRefresh();
+            closeDialog();
+        } catch (err) {
+            showSnackbarMessage(err instanceof ApiError ? err.errorMessage : 'Failed to delete transaction');
+        } finally {
+            submittingRef.current = false;
+            setSaving(false);
+        }
     }
 
-    function removePicture(index: number): void {
-        setPictures((current) => current.filter((_, pictureIndex) => pictureIndex !== index));
+    async function duplicateCurrent(): Promise<void> {
+        const error = validate();
+        if (error) {
+            showSnackbarMessage(error);
+            return;
+        }
+        if (submittingRef.current) {
+            return;
+        }
+
+        submittingRef.current = true;
+        setSaving(true);
+        try {
+            await addTransaction({
+                type: TYPE_IDS[type],
+                categoryId,
+                time: computeTimeSeconds(),
+                utcOffset,
+                geoLocation: geoLocationPayload(geoLocation),
+                sourceAccountId: accountId,
+                destinationAccountId: type === 'transfer' ? toAccountId : '0',
+                sourceAmount: toAmountCents(amount),
+                destinationAmount: type === 'transfer' ? toAmountCents(transferInAmount || amount) : 0,
+                hideAmount: false,
+                tagIds,
+                pictureIds: pictures.map((picture) => picture.pictureId),
+                comment: description.trim(),
+                clientSessionId: getClientSessionId(),
+            });
+            resetClientSessionId();
+            showSnackbarMessage('Transaction duplicated');
+            requestRefresh();
+            cancel();
+        } catch (err) {
+            showSnackbarMessage(err instanceof ApiError ? err.errorMessage : 'Failed to duplicate transaction');
+        } finally {
+            submittingRef.current = false;
+            setSaving(false);
+        }
+    }
+
+    const [prefs] = useAppPreferences();
+    // Uploads run through the same pipeline as the original Vue app:
+    // HEIC/HEIF -> JPEG decode, then quality/size compression according to the
+    // user's "transaction picture quality" preference, then a JPG upload.
+    async function addPicture(event: React.ChangeEvent<HTMLInputElement>): Promise<void> {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        if (!file || uploadingPicture || readOnly) {
+            return;
+        }
+
+        setUploadingPicture(true);
+
+        try {
+            const image = await normalizeImageToJpeg(file, file.name);
+            const blob = await compressJpgImageByQuality(image, imageUploadQualityTypeFromPreference(prefs.pictureQuality));
+            const pictureFile = KnownFileType.JPG.createFileFromBlob(blob, 'image');
+            const response = await uploadTransactionPicture(pictureFile, getClientSessionId());
+            setPictures((current) => [...current, { pictureId: response.pictureId, originalUrl: response.originalUrl }]);
+        } catch (error) {
+            if (error instanceof ApiError) {
+                showSnackbarMessage(error.errorMessage);
+            } else {
+                showSnackbarMessage(getImageUploadErrorMessage(error, 'Unable to upload transaction picture'));
+            }
+        } finally {
+            setUploadingPicture(false);
+        }
+    }
+
+    // Same semantics as the Vue app: in edit mode clicking a picture removes
+    // it (the picture is marked unused on the server right away), while in
+    // read-only view mode it opens the full-size image in a new tab.
+    async function removePicture(picture: { pictureId: string; originalUrl: string }): Promise<void> {
+        if (removingPictureId || uploadingPicture) {
+            return;
+        }
+        if (!window.confirm('Are you sure you want to remove this transaction picture?')) {
+            return;
+        }
+
+        setRemovingPictureId(picture.pictureId);
+
+        try {
+            await removeUnusedTransactionPicture(picture.pictureId);
+            setPictures((current) => current.filter((candidate) => candidate.pictureId !== picture.pictureId));
+        } catch (error) {
+            if (error instanceof ApiError && error.errorCode === KnownErrorCode.TransactionPictureNotFound) {
+                setPictures((current) => current.filter((candidate) => candidate.pictureId !== picture.pictureId));
+            } else {
+                showSnackbarMessage(error instanceof ApiError ? error.errorMessage : 'Unable to remove transaction picture');
+            }
+        } finally {
+            setRemovingPictureId('');
+        }
+    }
+
+    function viewPicture(picture: { pictureId: string; originalUrl: string }): void {
+        if (!picture.originalUrl) {
+            return;
+        }
+
+        window.open(resolveBackendAssetUrl(picture.originalUrl), '_blank');
     }
 
     if (!show) {
         return null;
     }
 
-    return (
+    const formValues: TransactionFormValues = {
+        isTemplateMode,
+        isScheduleTemplate,
+        readOnly,
+        viewMode,
+        type,
+        templateName,
+        amount,
+        formulaMode,
+        formula,
+        transferInAmount,
+        categories,
+        categoryId,
+        accounts,
+        accountId,
+        toAccountId,
+        date,
+        time,
+        scheduledFrequencyType,
+        scheduledFrequency,
+        scheduledStartDate,
+        scheduledEndDate,
+        timeZoneName,
+        transactionUnixSeconds,
+        geoLocation,
+        tagIds,
+        tags,
+        description,
+    };
+
+    const formActions: TransactionFormActions = {
+        setTemplateName,
+        setAmount,
+        setFormula,
+        setTransferInAmount,
+        setCategoryId,
+        setAccountId,
+        setToAccountId,
+        setDate,
+        setTime,
+        setScheduledFrequencyType,
+        setScheduledFrequency,
+        setScheduledStartDate,
+        setScheduledEndDate,
+        setTimeZoneName,
+        setGeoLocation,
+        setDescription,
+        setTagIds,
+        addTagToList: (tag) => setTags((current) => (
+            current.some((item) => item.id === tag.id) ? current : [...current, tag]
+        )),
+        setShowTagSheet,
+        enterFormulaMode,
+        exitFormulaMode,
+        calculateFormula,
+        amountInputRef,
+    };
+
+    const dialogTitle = isTemplateMode
+        ? `${template?.id ? 'Edit' : 'Add'} ${isScheduleTemplate ? 'Scheduled Transaction' : 'Transaction Template'}`
+        : readOnly ? 'Transaction Details' : isEditing ? 'Edit Transaction' : 'Add Transaction';
+
+    const dialog = (
+        <div className={cn('folio-dialog', pageMode && 'folio-dialog--page')} role="dialog" aria-modal={!pageMode} aria-label={dialogTitle}>
+            <div className="folio-dialog__header">
+                <h2 className="folio-dialog__title">
+                    {dialogTitle}
+                </h2>
+                {readOnly && (
+                    <button
+                        type="button"
+                        className="icon-btn ms-2"
+                        aria-label="Edit transaction"
+                        title="Edit transaction"
+                        onClick={() => setViewMode('edit')}
+                    >
+                        <MdiIcon path={mdiPencilOutline} size={20} />
+                    </button>
+                )}
+                <button type="button" className="icon-btn ms-auto" aria-label="Close" onClick={cancel}>
+                    <MdiIcon path={mdiClose} size={22} />
+                </button>
+            </div>
+
+            <div className="folio-dialog__body">
+                <div className="folio-dialog__side">
+                    <div className="folio-dialog__tabs" role="tablist" aria-label="Transaction type">
+                        {([
+                            { value: 'expense', label: 'Expense' },
+                            { value: 'income', label: 'Income' },
+                            { value: 'transfer', label: 'Transfer' },
+                        ] as const).map((option) => (
+                            <button
+                                key={option.value}
+                                type="button"
+                                role="tab"
+                                aria-selected={type === option.value}
+                                className={cn('folio-dialog__tab', type === option.value && 'folio-dialog__tab--active')}
+                                disabled={readOnly}
+                                onClick={() => setType(option.value)}
+                            >
+                                {option.label}
+                            </button>
+                        ))}
+                    </div>
+
+                    {!isTemplateMode && (
+                        <>
+                            <hr className="folio-dialog__divider" />
+
+                            <div className="folio-dialog__tabs" role="tablist" aria-label="Page">
+                                {([
+                                    { value: 'basicInfo', label: 'Basic Information', disabled: false },
+                                    { value: 'map', label: 'Location on Map', disabled: !geoLocation },
+                                    { value: 'pictures', label: 'Pictures', disabled: false },
+                                ] as const).map((option) => (
+                                    <button
+                                        key={option.value}
+                                        type="button"
+                                        role="tab"
+                                        aria-selected={activeTab === option.value}
+                                        className={cn('folio-dialog__tab', activeTab === option.value && 'folio-dialog__tab--active')}
+                                        disabled={option.disabled}
+                                        onClick={() => setActiveTab(option.value)}
+                                    >
+                                        {option.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </>
+                    )}
+                </div>
+
+                <fieldset className="folio-dialog__fieldset" disabled={readOnly}>
+                    <div className="folio-dialog__content">
+                        {activeTab === 'basicInfo' && (
+                            <TransactionBasicInfoFields values={formValues} actions={formActions} useTagSheet={pageMode} />
+                        )}
+
+                        {activeTab === 'map' && (
+                            <TransactionMapTab geoLocation={geoLocation} readOnly={readOnly} onChange={setGeoLocation} />
+                        )}
+
+                        {activeTab === 'pictures' && (
+                            <TransactionPicturesTab
+                                pictures={pictures}
+                                readOnly={readOnly}
+                                uploadingPicture={uploadingPicture}
+                                removingPictureId={removingPictureId}
+                                onRemovePicture={(picture) => void removePicture(picture)}
+                                onViewPicture={viewPicture}
+                                onAddPicture={addPicture}
+                            />
+                        )}
+                    </div>
+                </fieldset>
+            </div>
+
+            <TransactionFormFooter
+                isTemplateMode={isTemplateMode}
+                isEditing={isEditing}
+                readOnly={readOnly}
+                saving={saving}
+                inputInvalid={inputInvalid}
+                editable={!!editingTransaction?.editable}
+                templateId={template?.id}
+                onSaveTemplate={() => void saveTemplate()}
+                onRemoveTemplate={() => void removeTemplate()}
+                onRemoveCurrent={() => void removeCurrent()}
+                onDuplicateCurrent={() => void duplicateCurrent()}
+                onCancel={cancel}
+                onSave={(action) => void save(action)}
+            />
+            <TransactionTagSelectionSheet
+                show={showTagSheet}
+                onClose={() => setShowTagSheet(false)}
+                value={tagIds}
+                onConfirm={(ids) => setTagIds(ids)}
+                tags={tags}
+                onTagAdded={(tag) => setTags((current) => (
+                    current.some((item) => item.id === tag.id) ? current : [...current, tag]
+                ))}
+                enableFilter
+                allowAddNewTag={!readOnly}
+                showSelectedOnTop
+            />
+        </div>
+    );
+
+    if (pageMode) {
+        return (
+            <>
+                <MobileNavbarPortal>
+                    <Menu
+                        portal
+                        align="end"
+                        panelClassName="mobile-action-panel"
+                        trigger={({ toggle }) => (
+                            <button type="button" className="mobile-icon-button" aria-label="More" onClick={toggle}>
+                                <MdiIcon path={mdiDotsVertical} size={21} />
+                            </button>
+                        )}
+                    >
+                        {(close) => (
+                            <>
+                                {isTemplateMode ? (
+                                    template?.id && (
+                                        <button type="button" className="folio-menu__item" onClick={() => { close(); void removeTemplate(); }}>
+                                            Delete
+                                        </button>
+                                    )
+                                ) : (
+                                    <>
+                                        {readOnly && editingTransaction?.editable && (
+                                            <button type="button" className="folio-menu__item" onClick={() => { close(); setViewMode('edit'); }}>
+                                                Edit
+                                            </button>
+                                        )}
+                                        {editingTransaction && (
+                                            <button type="button" className="folio-menu__item" onClick={() => { close(); void duplicateCurrent(); }}>
+                                                Duplicate
+                                            </button>
+                                        )}
+                                        {editingTransaction?.editable && (
+                                            <button type="button" className="folio-menu__item" onClick={() => { close(); void removeCurrent(); }}>
+                                                Delete
+                                            </button>
+                                        )}
+                                    </>
+                                )}
+                            </>
+                        )}
+                    </Menu>
+                    {readOnly ? (
+                        editingTransaction?.editable && (
+                            <button
+                                type="button"
+                                className="mobile-icon-button mobile-icon-button--primary"
+                                aria-label="Edit transaction"
+                                onClick={() => setViewMode('edit')}
+                            >
+                                <MdiIcon path={mdiPencilOutline} size={21} />
+                            </button>
+                        )
+                    ) : (
+                        <button
+                            type="button"
+                            className="mobile-icon-button mobile-icon-button--primary"
+                            aria-label={isTemplateMode ? 'Save template' : 'Save transaction'}
+                            disabled={saving || inputInvalid}
+                            onClick={() => void (isTemplateMode ? saveTemplate() : save('close'))}
+                        >
+                            <MdiIcon path={mdiCheck} size={22} />
+                        </button>
+                    )}
+                </MobileNavbarPortal>
+                <div className="mobile-detail-page">
+                    {dialog}
+                </div>
+            </>
+        );
+    }
+
+    const overlay = (
         <div className="folio-dialog-overlay" onMouseDown={(event) => {
             if (event.target === event.currentTarget) {
                 cancel();
             }
         }}>
-            <div className="folio-dialog" role="dialog" aria-modal="true" aria-label="Add Transaction">
-                <div className="folio-dialog__header">
-                    <h2 className="folio-dialog__title">Add Transaction</h2>
-                    <button type="button" className="icon-btn ms-auto" aria-label="Close" onClick={cancel}>
-                        <MdiIcon path={mdiClose} size={22} />
-                    </button>
-                </div>
-
-                <div className="folio-dialog__body">
-                    <div className="folio-dialog__side">
-                        <div className="folio-dialog__tabs" role="tablist" aria-label="Transaction type">
-                            {([
-                                { value: 'expense', label: 'Expense' },
-                                { value: 'income', label: 'Income' },
-                                { value: 'transfer', label: 'Transfer' },
-                            ] as const).map((option) => (
-                                <button
-                                    key={option.value}
-                                    type="button"
-                                    role="tab"
-                                    aria-selected={type === option.value}
-                                    className={cn('folio-dialog__tab', type === option.value && 'folio-dialog__tab--active')}
-                                    onClick={() => setType(option.value)}
-                                >
-                                    {option.label}
-                                </button>
-                            ))}
-                        </div>
-
-                        <hr className="folio-dialog__divider" />
-
-                        <div className="folio-dialog__tabs" role="tablist" aria-label="Page">
-                            {([
-                                { value: 'basicInfo', label: 'Basic Information', disabled: false },
-                                { value: 'map', label: 'Location on Map', disabled: !geoLocation },
-                                { value: 'pictures', label: 'Pictures', disabled: false },
-                            ] as const).map((option) => (
-                                <button
-                                    key={option.value}
-                                    type="button"
-                                    role="tab"
-                                    aria-selected={activeTab === option.value}
-                                    className={cn('folio-dialog__tab', activeTab === option.value && 'folio-dialog__tab--active')}
-                                    disabled={option.disabled}
-                                    onClick={() => setActiveTab(option.value)}
-                                >
-                                    {option.label}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-
-                    <div className="folio-dialog__content">
-                        {activeTab === 'basicInfo' && (
-                            <div className="folio-dialog__fields">
-                                <Field label="Amount">
-                                    <label
-                                        className={cn(
-                                            'folio-field folio-amount-input',
-                                            type === 'expense' && 'folio-amount-input--expense',
-                                            type === 'income' && 'folio-amount-input--income',
-                                            type === 'transfer' && 'folio-amount-input--transfer',
-                                        )}
-                                    >
-                                        <span className="folio-amount-input__currency">{getCurrencySymbol()}</span>
-                                        <input
-                                            ref={amountInputRef}
-                                            type="text"
-                                            inputMode="decimal"
-                                            placeholder="Amount"
-                                            value={amount}
-                                            onChange={(event) => setAmount(event.target.value.replace(/[^\d.]/g, ''))}
-                                        />
-                                    </label>
-                                </Field>
-
-                                {type === 'transfer' && (
-                                    <Field label="Transfer In Amount">
-                                        <label className={cn('folio-field folio-amount-input folio-amount-input--transfer')}>
-                                            <span className="folio-amount-input__currency">{getCurrencySymbol()}</span>
-                                            <input
-                                                type="text"
-                                                inputMode="decimal"
-                                                placeholder="Transfer In Amount"
-                                                value={transferInAmount}
-                                                onChange={(event) => setTransferInAmount(event.target.value.replace(/[^\d.]/g, ''))}
-                                            />
-                                        </label>
-                                    </Field>
-                                )}
-
-                                {type !== 'transfer' && (
-                                    <Field label="Category" full>
-                                        <CategorySelect categories={categories} value={categoryId} onChange={setCategoryId} />
-                                    </Field>
-                                )}
-
-                                <Field label={type === 'transfer' ? 'Source Account' : 'Account'}>
-                                    <select
-                                        className="folio-select"
-                                        value={accountId}
-                                        onChange={(event) => setAccountId(event.target.value)}
-                                    >
-                                        <option value="">Account</option>
-                                        {accounts.map((account) => (
-                                            <option key={account.id} value={account.id}>
-                                                {account.name}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </Field>
-
-                                {type === 'transfer' && (
-                                    <Field label="Destination Account">
-                                        <select
-                                            className="folio-select"
-                                            value={toAccountId}
-                                            onChange={(event) => setToAccountId(event.target.value)}
-                                        >
-                                            <option value="">Destination Account</option>
-                                            {accounts.filter((account) => account.id !== accountId).map((account) => (
-                                                <option key={account.id} value={account.id}>
-                                                    {account.name}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </Field>
-                                )}
-
-                                <Field label="Transaction Time">
-                                    <div className="flex gap-2">
-                                        <input type="date" className="folio-input" value={date} onChange={(event) => setDate(event.target.value)} />
-                                        <input type="time" className="folio-input" value={time} onChange={(event) => setTime(event.target.value)} />
-                                    </div>
-                                </Field>
-
-                                <Field label="Transaction Timezone">
-                                    <select
-                                        className="folio-select"
-                                        value={timeZoneLabel}
-                                        onChange={(event) => setTimeZoneLabel(event.target.value)}
-                                    >
-                                        {TIMEZONE_OPTIONS.map((option) => (
-                                            <option key={option.label} value={option.label}>
-                                                {option.label}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </Field>
-
-                                <Field label="Geographic Location" full>
-                                    <input
-                                        type="text"
-                                        className="folio-input"
-                                        placeholder="Geographic Location (optional)"
-                                        value={geoLocation}
-                                        onChange={(event) => setGeoLocation(event.target.value)}
-                                    />
-                                </Field>
-
-                                <Field label="Tags" full>
-                                    <input
-                                        type="text"
-                                        className="folio-input"
-                                        placeholder="Add tags separated by commas"
-                                        value={tagText}
-                                        onChange={(event) => setTagText(event.target.value)}
-                                    />
-                                </Field>
-
-                                <Field label="Description" full>
-                                    <textarea
-                                        className="folio-textarea"
-                                        rows={3}
-                                        placeholder="Your transaction description (optional)"
-                                        value={description}
-                                        onChange={(event) => setDescription(event.target.value)}
-                                    />
-                                </Field>
-                            </div>
-                        )}
-
-                        {activeTab === 'map' && (
-                            <div className="folio-dialog__map-placeholder">
-                                <MdiIcon path={mdiMapMarkerOutline} size={32} />
-                                <span className="text-body-medium">{geoLocation ? `(${geoLocation})` : 'No geographic location'}</span>
-                                <span className="text-body-small text-medium-emphasis">Map view is not available in this build</span>
-                            </div>
-                        )}
-
-                        {activeTab === 'pictures' && (
-                            <div className="transaction-pictures">
-                                {pictures.map((picture, index) => (
-                                    <div key={`${picture.name}-${index}`} className="transaction-picture">
-                                        <img src={URL.createObjectURL(picture)} alt="" />
-                                        <button
-                                            type="button"
-                                            className="transaction-picture__remove"
-                                            aria-label="Remove Picture"
-                                            onClick={() => removePicture(index)}
-                                        >
-                                            <MdiIcon path={mdiTrashCanOutline} size={18} />
-                                        </button>
-                                    </div>
-                                ))}
-                                <label className="transaction-picture transaction-picture--add">
-                                    <MdiIcon path={mdiImagePlusOutline} size={40} />
-                                    <input type="file" accept="image/*" className="hidden" onChange={addPicture} />
-                                </label>
-                            </div>
-                        )}
-                    </div>
-                </div>
-
-                <div className="folio-dialog__footer">
-                    <div className="folio-btn-group">
-                        <button
-                            type="button"
-                            className="folio-btn folio-btn--primary"
-                            disabled={inputInvalid}
-                            title={inputInvalid ? 'Please fill in the required fields' : undefined}
-                            onClick={() => void save('close')}
-                        >
-                            {saving ? 'Saving…' : 'Save'}
-                        </button>
-                        <Menu
-                            align="end"
-                            trigger={({ toggle }) => (
-                                <button
-                                    type="button"
-                                    className="folio-btn folio-btn--primary folio-btn--split"
-                                    aria-label="More"
-                                    disabled={inputInvalid}
-                                    onClick={toggle}
-                                >
-                                    <MdiIcon path={mdiChevronDown} size={18} />
-                                </button>
-                            )}
-                        >
-                            {(close) => (
-                                <>
-                                    <button type="button" className="folio-menu__item" onClick={() => { close(); void save('addNew'); }}>
-                                        Save and Add New
-                                    </button>
-                                    <button type="button" className="folio-menu__item" onClick={() => { close(); void save('keepCurrent'); }}>
-                                        Save and Keep Current Data
-                                    </button>
-                                </>
-                            )}
-                        </Menu>
-                    </div>
-                    <button type="button" className="folio-btn folio-btn--tonal" onClick={cancel}>
-                        Cancel
-                    </button>
-                </div>
-            </div>
+            {dialog}
         </div>
     );
+
+    return portal ? createPortal(overlay, document.body) : overlay;
 }

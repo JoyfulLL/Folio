@@ -1,14 +1,14 @@
 import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router';
 import { MdiIcon } from '@/app/mdi-icon';
 import { PageLayout } from '@/components/desktop/page-layout';
+import { PeriodSwitcher } from '@/components/desktop/period-switcher';
 import { Menu } from '@/shared/components/menu';
 import { cn } from '@/shared/lib/utils';
 import {
     mdiCalendarRangeOutline,
     mdiCheck,
     mdiChevronDown,
-    mdiChevronLeft,
-    mdiChevronRight,
     mdiDotsVertical,
     mdiExport,
     mdiFilterCogOutline,
@@ -16,22 +16,20 @@ import {
     mdiMagnify,
     mdiRefresh,
 } from '@mdi/js';
+import { formatMoney } from '@/shared/lib/money';
+import { normalizeCssColor } from '@/components/base/item-icon';
 import {
     ANALYSIS_TYPES,
     ASSET_CHART_TYPES,
     CATEGORICAL_CHART_TYPES,
     DATA_TYPES,
     DATE_RANGES,
-    EXPENSE_TOTAL,
-    INCOME_TOTAL,
     SORT_OPTIONS,
     TREND_CHART_TYPES,
-    formatMoney,
-    getCategoricalItems,
-    getTotalFor,
+    useStatisticsData,
     type AnalysisType,
     type CategoricalItem,
-} from '@/features/statistics/demo-data';
+} from '@/features/statistics/statistics-data';
 import { StatisticsChart } from '@/features/statistics/statistics-chart';
 
 const DEFAULT_DATA_TYPE: Record<AnalysisType, string> = {
@@ -50,6 +48,7 @@ const TREND_AGGREGATIONS = ['Month', 'Quarter', 'Year'];
 const ASSET_AGGREGATIONS = ['Day', 'Week', 'Month', 'Quarter', 'Year'];
 
 export function StatisticsPage() {
+    const navigate = useNavigate();
     const [analysisType, setAnalysisType] = useState<AnalysisType>('categorical');
     const [chartType, setChartType] = useState(DEFAULT_CHART_TYPE.categorical);
     const [dataTypeId, setDataTypeId] = useState(DEFAULT_DATA_TYPE.categorical);
@@ -64,15 +63,17 @@ export function StatisticsPage() {
     const chartTypes = analysisType === 'categorical' ? CATEGORICAL_CHART_TYPES : analysisType === 'trend' ? TREND_CHART_TYPES : ASSET_CHART_TYPES;
     const aggregations = analysisType === 'asset' ? ASSET_AGGREGATIONS : TREND_AGGREGATIONS;
 
+    const { data: statisticsData, loading } = useStatisticsData(dataType, analysisType, dateRangeIndex);
+
     const categoricalItems = useMemo<CategoricalItem[]>(() => {
-        const items = getCategoricalItems(dataType);
+        const items = statisticsData?.items ?? [];
         const needle = keyword.trim().toLowerCase();
         const filtered = needle ? items.filter((item) => item.name.toLowerCase().includes(needle)) : items;
         if (sort === 'name') {
             return [...filtered].sort((a, b) => a.name.localeCompare(b.name));
         }
         return filtered;
-    }, [dataType, keyword, sort]);
+    }, [statisticsData, keyword, sort]);
 
     const switchAnalysis = (next: AnalysisType) => {
         if (next === analysisType) {
@@ -87,7 +88,26 @@ export function StatisticsPage() {
     };
 
     const isOverview = dataType?.kind === 'overview';
-    const total = getTotalFor(dataType);
+    const total = statisticsData?.total ?? 0;
+    const incomeTotal = statisticsData?.income ?? 0;
+    const expenseTotal = statisticsData?.expense ?? 0;
+
+    function exportResults(): void {
+        const rows = categoricalItems.length > 0
+            ? categoricalItems.map((item) => [item.name, item.value.toFixed(2), item.percent.toFixed(2)])
+            : (statisticsData?.series ?? []).map((point) => [point.label, point.value.toFixed(2)]);
+        const csv = [['Name', 'Amount', 'Percent'], ...rows]
+            .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
+            .join('\n');
+        const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `folio-statistics-${dataType?.id ?? 'results'}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+    }
 
     const navItems = (
         <>
@@ -165,54 +185,12 @@ export function StatisticsPage() {
                 <div className="folio-panel__title">
                     <span>Statistics &amp; Analysis</span>
 
-                    <div className="ms-3 inline-flex items-stretch overflow-hidden rounded-[10px] border border-[rgba(var(--ebk-border),0.22)]">
-                        <button
-                            type="button"
-                            className="folio-btn folio-btn--icon rounded-none"
-                            aria-label="Previous period"
-                            disabled={dateRangeIndex <= 0}
-                            onClick={() => setDateRangeIndex((index) => Math.max(0, index - 1))}
-                        >
-                            <MdiIcon path={mdiChevronLeft} size={20} />
-                        </button>
-                        <Menu
-                            trigger={({ toggle }) => (
-                                <button type="button" className="folio-btn rounded-none border-x-0" onClick={toggle}>
-                                    {DATE_RANGES[dateRangeIndex]}
-                                </button>
-                            )}
-                        >
-                            {(close) =>
-                                DATE_RANGES.map((range, index) => (
-                                    <button
-                                        key={range}
-                                        type="button"
-                                        role="menuitemradio"
-                                        aria-checked={dateRangeIndex === index}
-                                        className={cn('folio-menu__item', dateRangeIndex === index && 'folio-menu__item--active')}
-                                        onClick={() => {
-                                            setDateRangeIndex(index);
-                                            close();
-                                        }}
-                                    >
-                                        <span className="w-4">
-                                            {dateRangeIndex === index && <MdiIcon path={mdiCheck} size={16} />}
-                                        </span>
-                                        {range}
-                                    </button>
-                                ))
-                            }
-                        </Menu>
-                        <button
-                            type="button"
-                            className="folio-btn folio-btn--icon rounded-none"
-                            aria-label="Next period"
-                            disabled={dateRangeIndex >= DATE_RANGES.length - 1}
-                            onClick={() => setDateRangeIndex((index) => Math.min(DATE_RANGES.length - 1, index + 1))}
-                        >
-                            <MdiIcon path={mdiChevronRight} size={20} />
-                        </button>
-                    </div>
+                    <PeriodSwitcher
+                        className="ms-3"
+                        options={DATE_RANGES}
+                        value={DATE_RANGES[dateRangeIndex]}
+                        onChange={(range) => setDateRangeIndex(DATE_RANGES.indexOf(range))}
+                    />
 
                     {analysisType !== 'categorical' && (
                         <Menu
@@ -272,20 +250,46 @@ export function StatisticsPage() {
                     >
                         {(close) => (
                             <>
-                                {['Filter Accounts', 'Filter Transaction Categories', 'Filter Transaction Tags'].map((label) => (
-                                    <button key={label} type="button" className="folio-menu__item" onClick={close}>
+                                {[
+                                    { label: 'Filter Accounts', to: '/settings/preferences' },
+                                    { label: 'Filter Transaction Categories', to: '/category/list' },
+                                    { label: 'Filter Transaction Tags', to: '/tag/list' },
+                                ].map((item) => (
+                                    <button
+                                        key={item.label}
+                                        type="button"
+                                        className="folio-menu__item"
+                                        onClick={() => {
+                                            close();
+                                            navigate(item.to);
+                                        }}
+                                    >
                                         <MdiIcon path={mdiFilterOutline} size={18} />
-                                        {label}
+                                        {item.label}
                                     </button>
                                 ))}
                                 {!isOverview && (
-                                    <button type="button" className="folio-menu__item" onClick={close}>
+                                    <button
+                                        type="button"
+                                        className="folio-menu__item"
+                                        onClick={() => {
+                                            close();
+                                            exportResults();
+                                        }}
+                                    >
                                         <MdiIcon path={mdiExport} size={18} />
                                         Export Results
                                     </button>
                                 )}
                                 <hr className="folio-divider" />
-                                <button type="button" className="folio-menu__item" onClick={close}>
+                                <button
+                                    type="button"
+                                    className="folio-menu__item"
+                                    onClick={() => {
+                                        close();
+                                        navigate('/settings/statistics');
+                                    }}
+                                >
                                     <MdiIcon path={mdiFilterCogOutline} size={18} />
                                     Settings
                                 </button>
@@ -297,9 +301,9 @@ export function StatisticsPage() {
                 {isOverview ? (
                     <div className="folio-stat-overview">
                         <span className="folio-stat-subtitle">Total Income</span>
-                        <span className="folio-stat-amount text-income">{formatMoney(INCOME_TOTAL)}</span>
+                        <span className="folio-stat-amount text-income">{formatMoney(incomeTotal)}</span>
                         <span className="folio-stat-subtitle ms-3">Total Expense</span>
-                        <span className="folio-stat-amount text-expense">{formatMoney(EXPENSE_TOTAL)}</span>
+                        <span className="folio-stat-amount text-expense">{formatMoney(expenseTotal)}</span>
                     </div>
                 ) : (
                     <div className="folio-stat-overview">
@@ -316,7 +320,9 @@ export function StatisticsPage() {
                     </div>
                 )}
 
-                {analysisType === 'categorical' && !isOverview && chartType === 'bar' ? (
+                {loading && !statisticsData ? (
+                    <div className="overview-widget__empty"><span>Loading…</span></div>
+                ) : analysisType === 'categorical' && !isOverview && chartType === 'bar' ? (
                     <CategoricalBarList items={categoricalItems} />
                 ) : (
                     <div className={cn('flex-1 px-[18px] pb-4', analysisType === 'categorical' && 'pt-1')}>
@@ -325,6 +331,8 @@ export function StatisticsPage() {
                             chartType={chartType}
                             dataType={dataType}
                             items={categoricalItems}
+                            series={statisticsData?.series}
+                            accountNames={statisticsData?.accountNames}
                         />
                     </div>
                 )}
@@ -342,9 +350,11 @@ function CategoricalBarList({ items }: { items: CategoricalItem[] }) {
 
     return (
         <div className="folio-stat-list flex-1 px-[18px] pb-4">
-            {items.map((item) => (
+            {items.map((item) => {
+                const color = normalizeCssColor(item.color);
+                return (
                 <div key={item.id} className="folio-stat-list__item px-0">
-                    <span className="folio-item-icon size-[34px]" style={{ background: `${item.color}1f`, color: item.color }}>
+                    <span className="folio-item-icon size-[34px]" style={{ background: `${color}1f`, color }}>
                         <MdiIcon path={item.icon} size={22} />
                     </span>
                     <div className="min-w-0 flex-1">
@@ -354,11 +364,12 @@ function CategoricalBarList({ items }: { items: CategoricalItem[] }) {
                             <span className="folio-stat-amount-right">{formatMoney(item.value)}</span>
                         </div>
                         <div className="folio-progress">
-                            <span style={{ width: `${(item.value / total) * 100}%`, background: item.color }} />
+                            <span style={{ width: `${(item.value / total) * 100}%`, background: color }} />
                         </div>
                     </div>
                 </div>
-            ))}
+                );
+            })}
         </div>
     );
 }

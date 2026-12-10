@@ -1,63 +1,121 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { showSnackbarMessage } from '@/shared/components/snackbar';
 import { SettingCard, SettingRow, SettingSwitch } from '@/features/settings/settings-controls';
+import { useAuthStore } from '@/stores/auth';
+import { useSettingsStore } from '@/stores/settings';
+import { getApplicationSettings, updateApplicationSettingsValue } from '@/lib/settings';
+import {
+    clearWebAuthnConfig,
+    decryptToken,
+    encryptToken,
+    getUserAppLockState,
+    isCorrectPinCode,
+    saveWebAuthnConfig,
+} from '@/lib/userstate';
+import { isWebAuthnCompletelySupported, registerWebAuthnCredential } from '@/lib/webauthn';
 import '@/styles/legacy/settings-pages.scss';
 
-interface ApplicationLockForm {
-    enabled: boolean;
-    pin: string;
-    lockOnLaunch: boolean;
-}
-
-const INITIAL_FORM: ApplicationLockForm = {
-    enabled: false,
-    pin: '',
-    lockOnLaunch: false,
-};
-
 export function ApplicationLockSettingsPage() {
-    const [form, setForm] = useState<ApplicationLockForm>({ ...INITIAL_FORM });
-    const [savedForm, setSavedForm] = useState<ApplicationLockForm>({ ...INITIAL_FORM });
+    const user = useAuthStore((state) => state.user);
+    const appLocked = useSettingsStore((state) => state.appLocked);
+    const setAppLocked = useSettingsStore((state) => state.setAppLocked);
+    const [pin, setPin] = useState('');
+    const [webAuthnSupported, setWebAuthnSupported] = useState(false);
+    const [webAuthnEnabled, setWebAuthnEnabled] = useState(() => getApplicationSettings().applicationLockWebAuthn);
 
-    const changed = JSON.stringify(form) !== JSON.stringify(savedForm);
-    const pinComplete = form.pin.length === 6;
-    const saveDisabled = !changed || (form.enabled && !pinComplete);
+    useEffect(() => {
+        void isWebAuthnCompletelySupported().then(setWebAuthnSupported);
+    }, []);
 
-    function setField<K extends keyof ApplicationLockForm>(field: K, value: ApplicationLockForm[K]): void {
-        setForm((current) => ({ ...current, [field]: value }));
+    function setPinValue(value: string): void {
+        setPin(value.replace(/\D/g, '').slice(0, 6));
     }
 
-    function setPin(value: string): void {
-        setField('pin', value.replace(/\D/g, '').slice(0, 6));
-    }
-
-    function save(): void {
-        if (form.enabled && !pinComplete) {
+    function applyLock(): void {
+        if (pin.length !== 6) {
             showSnackbarMessage('Please enter a 6-digit PIN code');
             return;
         }
 
-        setSavedForm({ ...form });
-        showSnackbarMessage('Application lock settings saved');
+        if (!appLocked) {
+            const username = user?.username;
+            if (!username) {
+                showSnackbarMessage('Unable to enable application lock without a signed-in user');
+                return;
+            }
+
+            try {
+                encryptToken(username, pin);
+                updateApplicationSettingsValue('applicationLock', true);
+                setAppLocked(true);
+                clearWebAuthnConfig();
+                updateApplicationSettingsValue('applicationLockWebAuthn', false);
+                setWebAuthnEnabled(false);
+                setPin('');
+                showSnackbarMessage('Application lock enabled');
+            } catch {
+                showSnackbarMessage('Failed to enable application lock');
+            }
+            return;
+        }
+
+        if (!isCorrectPinCode(pin)) {
+            showSnackbarMessage('Incorrect PIN code');
+            return;
+        }
+
+        try {
+            decryptToken();
+            updateApplicationSettingsValue('applicationLock', false);
+            setAppLocked(false);
+            clearWebAuthnConfig();
+            updateApplicationSettingsValue('applicationLockWebAuthn', false);
+            setWebAuthnEnabled(false);
+            setPin('');
+            showSnackbarMessage('Application lock disabled');
+        } catch {
+            showSnackbarMessage('Failed to disable application lock');
+        }
     }
 
-    function reset(): void {
-        setForm({ ...savedForm });
+    async function toggleWebAuthn(enabled: boolean): Promise<void> {
+        if (!enabled) {
+            clearWebAuthnConfig();
+            updateApplicationSettingsValue('applicationLockWebAuthn', false);
+            setWebAuthnEnabled(false);
+            return;
+        }
+
+        const lockState = getUserAppLockState();
+        if (!lockState || !user) {
+            showSnackbarMessage('Enable application lock first');
+            return;
+        }
+
+        try {
+            const credential = await registerWebAuthnCredential(lockState, user);
+            saveWebAuthnConfig(credential.id);
+            updateApplicationSettingsValue('applicationLockWebAuthn', true);
+            setWebAuthnEnabled(true);
+            showSnackbarMessage('WebAuthn enabled');
+        } catch {
+            showSnackbarMessage('WebAuthn registration failed or was cancelled');
+        }
     }
 
     return (
         <SettingCard title="Application Lock">
             <div className="folio-panel__body text-body-large text-medium-emphasis">
-                {form.enabled ? 'Application lock has been enabled' : 'Application lock is not enabled'}
+                {appLocked ? 'Application lock has been enabled' : 'Application lock is not enabled'}
             </div>
 
             <hr className="folio-divider" />
 
             <div className="setting-item-group">
-                <SettingRow label="Enable Application Lock">
-                    <SettingSwitch checked={form.enabled} onChange={(value) => setField('enabled', value)} />
+                <SettingRow label="Status">
+                    <SettingSwitch checked={appLocked} onChange={() => applyLock()} />
                 </SettingRow>
-                <SettingRow label="Unlock PIN Code" controlWidth="24rem">
+                <SettingRow label={appLocked ? 'Current PIN Code (to disable)' : 'New PIN Code'} controlWidth="24rem">
                     <input
                         type="password"
                         inputMode="numeric"
@@ -65,27 +123,26 @@ export function ApplicationLockSettingsPage() {
                         className="folio-input"
                         placeholder="6-digit PIN code"
                         autoComplete="off"
-                        value={form.pin}
-                        onChange={(event) => setPin(event.target.value)}
+                        value={pin}
+                        onChange={(event) => setPinValue(event.target.value)}
                     />
                 </SettingRow>
-                <SettingRow label="Lock on Application Launch">
-                    <SettingSwitch checked={form.lockOnLaunch} onChange={(value) => setField('lockOnLaunch', value)} />
-                </SettingRow>
+                {appLocked && webAuthnSupported && (
+                    <SettingRow label="Unlock with WebAuthn">
+                        <SettingSwitch checked={webAuthnEnabled} onChange={(value) => void toggleWebAuthn(value)} />
+                    </SettingRow>
+                )}
             </div>
 
             <hr className="folio-divider" />
 
             <div className="folio-panel__body text-body-medium text-medium-emphasis">
-                The PIN code encrypts your local data, so you need to enter it every time you open this app. If this PIN code is lost, you will need to log in again.
+                The PIN code encrypts your locally stored access token. You must enter it after restarting the app. If you lose it, log out and sign in again.
             </div>
 
             <div className="setting-item__footer">
-                <button type="button" className="folio-btn folio-btn--primary" disabled={saveDisabled} onClick={save}>
-                    Save
-                </button>
-                <button type="button" className="folio-btn folio-btn--tonal" onClick={reset}>
-                    Reset
+                <button type="button" className="folio-btn folio-btn--primary" disabled={pin.length !== 6} onClick={applyLock}>
+                    {appLocked ? 'Disable Application Lock' : 'Enable Application Lock'}
                 </button>
             </div>
         </SettingCard>

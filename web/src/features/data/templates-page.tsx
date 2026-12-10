@@ -1,365 +1,269 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { MdiIcon } from '@/app/mdi-icon';
 import { cn } from '@/shared/lib/utils';
 import { showSnackbarMessage } from '@/shared/components/snackbar';
+import { Menu } from '@/shared/components/menu';
 import { ConfirmDialog, type ConfirmDialogRequest } from '@/features/data/confirm-dialog';
-import { formatMoney } from '@/features/transactions/demo-data';
+import { AddTransactionDialog, type TransactionTemplateEditTarget } from '@/features/transactions/add-transaction-dialog';
+import {
+    deleteTemplate,
+    hideTemplate,
+    listTemplates,
+    moveTemplates,
+    TEMPLATE_TYPE_NORMAL,
+    TEMPLATE_TYPE_SCHEDULE,
+} from '@/api/templates';
+import type { TransactionTemplateInfoResponse } from '@/api/types';
 import '@/styles/legacy/data-pages.scss';
 import {
-    mdiCartOutline,
-    mdiCashMultiple,
-    mdiClose,
+    mdiClockTimeNineOutline,
     mdiDeleteOutline,
-    mdiFlashOutline,
-    mdiHomeCity,
-    mdiMovieOpenOutline,
+    mdiDotsVertical,
+    mdiDrag,
+    mdiEyeOffOutline,
+    mdiEyeOutline,
     mdiPencilOutline,
-    mdiPlayCircleOutline,
     mdiPlus,
     mdiRefresh,
-    mdiShoppingOutline,
-    mdiSilverwareForkKnife,
     mdiTextBoxOutline,
-    mdiTrainCar,
 } from '@mdi/js';
 
-type TemplateType = 'income' | 'expense';
-
-interface DemoTemplate {
-    id: number;
-    name: string;
-    type: TemplateType;
-    category: string;
-    amount: number;
-    description: string;
+function errorText(error: unknown, fallback: string): string {
+    return error instanceof Error ? error.message : fallback;
 }
 
-const CATEGORY_META: Record<string, { icon: string; color: string }> = {
-    Salary: { icon: mdiCashMultiple, color: '#3ba191' },
-    Rent: { icon: mdiHomeCity, color: '#e07a3f' },
-    Groceries: { icon: mdiCartOutline, color: '#4f8fbf' },
-    Dining: { icon: mdiSilverwareForkKnife, color: '#d9a036' },
-    Transport: { icon: mdiTrainCar, color: '#7c8bd1' },
-    Utilities: { icon: mdiFlashOutline, color: '#c46b8e' },
-    Shopping: { icon: mdiShoppingOutline, color: '#b3652c' },
-    Entertainment: { icon: mdiMovieOpenOutline, color: '#8a7cc4' },
-    Subscription: { icon: mdiPlayCircleOutline, color: '#5f9ea0' },
-};
+function TemplateList({ schedule }: { schedule: boolean }) {
+    const templateType = schedule ? TEMPLATE_TYPE_SCHEDULE : TEMPLATE_TYPE_NORMAL;
+    const [templates, setTemplates] = useState<TransactionTemplateInfoResponse[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [showHidden, setShowHidden] = useState(false);
+    const [dialogTarget, setDialogTarget] = useState<TransactionTemplateEditTarget | null>(null);
+    const [confirmRequest, setConfirmRequest] = useState<ConfirmDialogRequest | null>(null);
+    const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+    const [orderModified, setOrderModified] = useState(false);
+    const [saving, setSaving] = useState(false);
+    const dragIndexRef = useRef<number | null>(null);
 
-const CATEGORY_COLOR_CLASSES: Record<string, string> = {
-    '#3ba191': 'data-color-5',
-    '#e07a3f': 'data-color-1',
-    '#4f8fbf': 'data-color-2',
-    '#d9a036': 'data-color-3',
-    '#7c8bd1': 'data-color-4',
-    '#c46b8e': 'data-color-6',
-    '#b3652c': 'data-color-7',
-    '#8a7cc4': 'data-color-8',
-    '#5f9ea0': 'data-color-9',
-};
-
-const EXPENSE_NAMES = ['Rent', 'Groceries', 'Dining', 'Transport', 'Utilities', 'Shopping', 'Entertainment', 'Subscription'];
-const INCOME_NAMES = ['Salary'];
-
-const INITIAL_TEMPLATES: DemoTemplate[] = [
-    { id: 1, name: 'Monthly Rent', type: 'expense', category: 'Rent', amount: 92000, description: 'Apartment rent' },
-    { id: 2, name: 'Grocery Run', type: 'expense', category: 'Groceries', amount: 5000, description: 'Weekly groceries' },
-    { id: 3, name: 'Netflix Subscription', type: 'expense', category: 'Subscription', amount: 1490, description: 'Monthly streaming' },
-    { id: 4, name: 'Monthly Salary', type: 'income', category: 'Salary', amount: 385000, description: 'Monthly salary' },
-    { id: 5, name: 'Commute Pass', type: 'expense', category: 'Transport', amount: 10200, description: 'Suica top up' },
-    { id: 6, name: 'Utility Payment', type: 'expense', category: 'Utilities', amount: 8000, description: 'Electricity bill' },
-];
-
-interface TemplateForm {
-    name: string;
-    type: TemplateType;
-    category: string;
-    amount: string;
-    description: string;
-}
-
-interface TemplateDialogProps {
-    initial: DemoTemplate | null;
-    onSave: (values: TemplateForm) => void;
-    onCancel: () => void;
-}
-
-function TemplateDialog({ initial, onSave, onCancel }: TemplateDialogProps) {
-    const [form, setForm] = useState<TemplateForm>(() =>
-        initial
-            ? {
-                  name: initial.name,
-                  type: initial.type,
-                  category: initial.category,
-                  amount: String(initial.amount),
-                  description: initial.description,
-              }
-            : { name: '', type: 'expense', category: EXPENSE_NAMES[0] ?? '', amount: '', description: '' },
-    );
+    const loadTemplates = useCallback(async (force = false): Promise<void> => {
+        if (force) {
+            setLoading(true);
+        }
+        try {
+            const rows = await listTemplates(templateType);
+            setTemplates(rows);
+            setOrderModified(false);
+            if (force) {
+                showSnackbarMessage('Template list has been updated');
+            }
+        } catch (error) {
+            showSnackbarMessage(errorText(error, 'Failed to load templates'));
+        } finally {
+            setLoading(false);
+        }
+    }, [templateType]);
 
     useEffect(() => {
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') {
-                onCancel();
-            }
-        };
-        document.addEventListener('keydown', onKeyDown);
-        return () => document.removeEventListener('keydown', onKeyDown);
-    }, [onCancel]);
+        void loadTemplates();
+    }, [loadTemplates]);
 
-    const parsedAmount = Number(form.amount);
-    const invalid = !form.name.trim() || !form.category || !form.amount.trim() || !Number.isFinite(parsedAmount) || parsedAmount <= 0;
-    const categoryNames = form.type === 'income' ? INCOME_NAMES : EXPENSE_NAMES;
-
-    return (
-        <div
-            className="folio-dialog-overlay"
-            onMouseDown={(event) => {
-                if (event.target === event.currentTarget) {
-                    onCancel();
-                }
-            }}
-        >
-            <div className="folio-dialog data-dialog" role="dialog" aria-modal="true" aria-label={initial ? 'Edit Template' : 'Add Template'}>
-                <div className="folio-dialog__header">
-                    <h2 className="folio-dialog__title">{initial ? 'Edit Template' : 'Add Template'}</h2>
-                    <button type="button" className="icon-btn ms-auto" aria-label="Close" onClick={onCancel}>
-                        <MdiIcon path={mdiClose} size={22} />
-                    </button>
-                </div>
-
-                <div className="folio-dialog__body">
-                    <div className="folio-dialog__content">
-                        <div className="folio-dialog__fields">
-                            <div className="folio-dialog__field folio-dialog__field--full">
-                                <span className="folio-dialog__field-label">Template Name</span>
-                                <input
-                                    type="text"
-                                    className="folio-input"
-                                    placeholder="Template name"
-                                    value={form.name}
-                                    onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
-                                />
-                            </div>
-
-                            <div className="folio-dialog__field">
-                                <span className="folio-dialog__field-label">Transaction Type</span>
-                                <select
-                                    className="folio-select"
-                                    value={form.type}
-                                    onChange={(event) => {
-                                        const type = event.target.value as TemplateType;
-                                        setForm((current) => ({
-                                            ...current,
-                                            type,
-                                            category: (type === 'income' ? INCOME_NAMES : EXPENSE_NAMES)[0] ?? '',
-                                        }));
-                                    }}
-                                >
-                                    <option value="expense">Expense</option>
-                                    <option value="income">Income</option>
-                                </select>
-                            </div>
-
-                            <div className="folio-dialog__field">
-                                <span className="folio-dialog__field-label">Category</span>
-                                <select
-                                    className="folio-select"
-                                    value={form.category}
-                                    onChange={(event) => setForm((current) => ({ ...current, category: event.target.value }))}
-                                >
-                                    {categoryNames.map((name) => (
-                                        <option key={name} value={name}>
-                                            {name}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-
-                            <div className="folio-dialog__field">
-                                <span className="folio-dialog__field-label">Amount</span>
-                                <input
-                                    type="text"
-                                    inputMode="decimal"
-                                    className="folio-input"
-                                    placeholder="Amount"
-                                    value={form.amount}
-                                    onChange={(event) => setForm((current) => ({ ...current, amount: event.target.value.replace(/[^\d.]/g, '') }))}
-                                />
-                            </div>
-
-                            <div className="folio-dialog__field folio-dialog__field--full">
-                                <span className="folio-dialog__field-label">Description</span>
-                                <input
-                                    type="text"
-                                    className="folio-input"
-                                    placeholder="Description (optional)"
-                                    value={form.description}
-                                    onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))}
-                                />
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div className="folio-dialog__footer">
-                    <button
-                        type="button"
-                        className="folio-btn folio-btn--primary"
-                        disabled={invalid}
-                        title={invalid ? 'Please fill in the required fields' : undefined}
-                        onClick={() => onSave(form)}
-                    >
-                        Save
-                    </button>
-                    <button type="button" className="folio-btn folio-btn--tonal" onClick={onCancel}>
-                        Cancel
-                    </button>
-                </div>
-            </div>
-        </div>
-    );
-}
-
-export function TemplateListPage() {
-    const [templates, setTemplates] = useState<DemoTemplate[]>(INITIAL_TEMPLATES);
-    const [dialogOpen, setDialogOpen] = useState(false);
-    const [editingTemplate, setEditingTemplate] = useState<DemoTemplate | null>(null);
-    const [confirmRequest, setConfirmRequest] = useState<ConfirmDialogRequest | null>(null);
-    const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
+    const visibleTemplates = showHidden ? templates : templates.filter((template) => !template.hidden);
 
     function openAddDialog(): void {
-        setEditingTemplate(null);
-        setDialogOpen(true);
+        setDialogTarget({ templateType });
     }
 
-    function openEditDialog(template: DemoTemplate): void {
-        setEditingTemplate(template);
-        setDialogOpen(true);
+    function openEditDialog(template: TransactionTemplateInfoResponse): void {
+        setDialogTarget({ id: template.id, templateType: template.templateType });
     }
 
-    function save(values: TemplateForm): void {
-        const amount = Number(values.amount);
-        if (editingTemplate) {
-            setTemplates((current) =>
-                current.map((template) => (template.id === editingTemplate.id ? { ...template, ...values, amount } : template)),
-            );
-            showSnackbarMessage('Template has been updated');
-        } else {
-            setTemplates((current) => [
-                ...current,
-                { id: Math.max(0, ...current.map((template) => template.id)) + 1, ...values, amount },
-            ]);
-            showSnackbarMessage('Template has been added');
+    async function toggleHidden(template: TransactionTemplateInfoResponse): Promise<void> {
+        try {
+            await hideTemplate({ id: template.id, hidden: !template.hidden });
+            await loadTemplates();
+        } catch (error) {
+            showSnackbarMessage(errorText(error, 'Failed to update template'));
         }
-        setDialogOpen(false);
     }
 
-    function askDelete(template: DemoTemplate): void {
+    function askDelete(template: TransactionTemplateInfoResponse): void {
         setPendingDeleteId(template.id);
         setConfirmRequest({
-            title: 'Delete Template',
-            message: `Are you sure you want to delete the template "${template.name}"?`,
+            title: schedule ? 'Delete Scheduled Transaction' : 'Delete Template',
+            message: schedule
+                ? `Are you sure you want to delete the scheduled transaction "${template.name}"?`
+                : 'Are you sure you want to delete this template?',
             confirmLabel: 'Delete',
         });
     }
 
-    function confirmDelete(): void {
+    async function confirmDelete(): Promise<void> {
         if (pendingDeleteId === null) {
             return;
         }
-        setTemplates((current) => current.filter((template) => template.id !== pendingDeleteId));
+        try {
+            await deleteTemplate(pendingDeleteId);
+            showSnackbarMessage(schedule ? 'Scheduled transaction has been deleted' : 'Template has been deleted');
+            await loadTemplates();
+        } catch (error) {
+            showSnackbarMessage(errorText(error, 'Failed to delete template'));
+        }
         setPendingDeleteId(null);
         setConfirmRequest(null);
-        showSnackbarMessage('Template has been deleted');
     }
+
+    function handleDrop(targetTemplate: TransactionTemplateInfoResponse): void {
+        const from = dragIndexRef.current;
+        dragIndexRef.current = null;
+        const to = templates.findIndex((template) => template.id === targetTemplate.id);
+        if (from === null || to < 0 || from === to) {
+            return;
+        }
+
+        setTemplates((current) => {
+            const next = [...current];
+            const [moved] = next.splice(from, 1);
+            next.splice(to, 0, moved);
+            return next;
+        });
+        setOrderModified(true);
+    }
+
+    async function saveDisplayOrder(): Promise<void> {
+        if (!orderModified) {
+            return;
+        }
+        setSaving(true);
+        try {
+            await moveTemplates(templates.map((template, index) => ({ id: template.id, displayOrder: index + 1 })));
+            await loadTemplates();
+        } catch (error) {
+            showSnackbarMessage(errorText(error, 'Unable to move template'));
+        } finally {
+            setSaving(false);
+        }
+    }
+
+    const closeDialog = (): void => {
+        setDialogTarget(null);
+        void loadTemplates();
+    };
 
     return (
         <>
             <section className="folio-panel">
                 <div className="folio-panel__title">
-                    <span>Transaction Templates</span>
-
-                    <div className="ms-auto flex items-center gap-2">
-                        <button type="button" className="folio-btn folio-btn--tonal" onClick={openAddDialog}>
-                            <MdiIcon path={mdiPlus} size={18} /> Add
+                    <span>{schedule ? 'Scheduled Transactions' : 'Transaction Templates'}</span>
+                    <button type="button" className="folio-btn folio-btn--tonal ms-3" disabled={loading || saving} onClick={openAddDialog}>
+                        <MdiIcon path={mdiPlus} size={18} /> Add
+                    </button>
+                    {orderModified && (
+                        <button type="button" className="folio-btn folio-btn--primary ms-3" disabled={loading || saving} onClick={() => void saveDisplayOrder()}>
+                            Save Display Order
                         </button>
-                        <button
-                            type="button"
-                            className="folio-btn folio-btn--icon"
-                            aria-label="Refresh"
-                            onClick={() => showSnackbarMessage('Template list has been updated')}
-                        >
-                            <MdiIcon path={mdiRefresh} size={22} />
-                        </button>
-                    </div>
+                    )}
+                    <button
+                        type="button"
+                        className="folio-btn folio-btn--icon ms-2"
+                        aria-label="Refresh"
+                        disabled={loading || saving}
+                        onClick={() => void loadTemplates(true)}
+                    >
+                        <MdiIcon path={mdiRefresh} size={22} />
+                    </button>
+                    <Menu
+                        className="ms-auto"
+                        align="end"
+                        trigger={({ toggle }) => (
+                            <button type="button" className="folio-btn folio-btn--icon" aria-label="More" disabled={loading || saving} onClick={toggle}>
+                                <MdiIcon path={mdiDotsVertical} size={22} />
+                            </button>
+                        )}
+                    >
+                        {(close) => (
+                            <>
+                                {!showHidden ? (
+                                    <button type="button" className="folio-menu__item" onClick={() => { close(); setShowHidden(true); }}>
+                                        Show Hidden Transaction Templates
+                                    </button>
+                                ) : (
+                                    <button type="button" className="folio-menu__item" onClick={() => { close(); setShowHidden(false); }}>
+                                        Hide Hidden Transaction Templates
+                                    </button>
+                                )}
+                            </>
+                        )}
+                    </Menu>
                 </div>
-
                 <hr className="folio-divider" />
-
                 <div className="folio-table-wrap">
-                    <table className="folio-table">
+                    <table className="folio-table template-table">
                         <thead>
                             <tr>
-                                <th>Name</th>
-                                <th>Type</th>
-                                <th>Category</th>
-                                <th className="data-col-num">Amount</th>
-                                <th className="data-col-actions">Actions</th>
+                                <th>
+                                    <div className="flex items-center">
+                                        <span>Template Name</span>
+                                        <span className="ms-auto">Operation</span>
+                                    </div>
+                                </th>
                             </tr>
                         </thead>
                         <tbody>
-                            {templates.map((template) => {
-                                const meta = CATEGORY_META[template.category];
-                                const colorClass = CATEGORY_COLOR_CLASSES[meta?.color ?? ''] ?? 'data-color-10';
+                            {loading && templates.length === 0 && (
+                                <tr>
+                                    <td className="data-empty-cell">Loading…</td>
+                                </tr>
+                            )}
+                            {!loading && visibleTemplates.length === 0 && (
+                                <tr>
+                                    <td className="data-empty-cell">
+                                        {schedule
+                                            ? 'No available scheduled transactions'
+                                            : 'No available template. Once you add templates, you can quickly add a new transaction using the dropdown menu of the Add button on the transaction list page'}
+                                    </td>
+                                </tr>
+                            )}
+                            {visibleTemplates.map((template) => {
+                                const index = templates.findIndex((item) => item.id === template.id);
                                 return (
-                                    <tr key={template.id}>
+                                    <tr
+                                        key={template.id}
+                                        className="template-table-row"
+                                        draggable={!loading && !saving && visibleTemplates.length > 1}
+                                        onDragStart={(event) => {
+                                            dragIndexRef.current = index;
+                                            event.dataTransfer.effectAllowed = 'move';
+                                        }}
+                                        onDragOver={(event) => event.preventDefault()}
+                                        onDrop={() => handleDrop(template)}
+                                    >
                                         <td>
-                                            <div className="data-cell-icon">
-                                                <MdiIcon path={mdiTextBoxOutline} size={20} className="opacity-70" />
-                                                <div className="data-cell-main">
-                                                    <div>{template.name}</div>
-                                                    {template.description && <div className="data-cell-sub">{template.description}</div>}
-                                                </div>
-                                            </div>
-                                        </td>
-                                        <td>
-                                            <span className={cn('folio-chip', template.type === 'income' && 'text-income')}>
-                                                {template.type === 'income' ? 'Income' : 'Expense'}
-                                            </span>
-                                        </td>
-                                        <td>
-                                            {meta && (
-                                                <span className="data-cell-icon">
-                                                    <span className={cn('folio-item-icon', 'data-color-icon', colorClass)}>
-                                                        <MdiIcon path={meta.icon} size={18} />
-                                                    </span>
-                                                    {template.category}
+                                            <div className="flex items-center">
+                                                <span className={cn('template-row-icon', template.hidden && 'template-row-icon--hidden')}>
+                                                    <MdiIcon path={schedule ? mdiClockTimeNineOutline : mdiTextBoxOutline} size={20} />
+                                                    {template.hidden && (
+                                                        <span className="template-row-hidden-badge" title="Hidden">
+                                                            <MdiIcon path={mdiEyeOffOutline} size={12} />
+                                                        </span>
+                                                    )}
                                                 </span>
-                                            )}
-                                        </td>
-                                        <td className={cn('data-col-num', template.type === 'income' && 'text-income')}>
-                                            {template.type === 'expense' ? '-' : ''}
-                                            {formatMoney(template.amount)}
-                                        </td>
-                                        <td className="data-col-actions">
-                                            <div className="data-actions">
-                                                <button
-                                                    type="button"
-                                                    className="folio-btn folio-btn--icon"
-                                                    aria-label={`Edit ${template.name}`}
-                                                    onClick={() => openEditDialog(template)}
-                                                >
-                                                    <MdiIcon path={mdiPencilOutline} size={18} />
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    className="folio-btn folio-btn--icon"
-                                                    aria-label={`Delete ${template.name}`}
-                                                    onClick={() => askDelete(template)}
-                                                >
-                                                    <MdiIcon path={mdiDeleteOutline} size={18} />
-                                                </button>
+                                                <span className="template-row-name">{template.name}</span>
+                                                <span className="ms-auto template-row-actions">
+                                                    <button type="button" className="folio-btn folio-btn--text" disabled={loading || saving} onClick={() => void toggleHidden(template)}>
+                                                        <MdiIcon path={template.hidden ? mdiEyeOutline : mdiEyeOffOutline} size={18} />
+                                                        {template.hidden ? 'Show' : 'Hide'}
+                                                    </button>
+                                                    <button type="button" className="folio-btn folio-btn--text" disabled={loading || saving} onClick={() => openEditDialog(template)}>
+                                                        <MdiIcon path={mdiPencilOutline} size={18} />
+                                                        Edit
+                                                    </button>
+                                                    <button type="button" className="folio-btn folio-btn--text" disabled={loading || saving} onClick={() => askDelete(template)}>
+                                                        <MdiIcon path={mdiDeleteOutline} size={18} />
+                                                        Delete
+                                                    </button>
+                                                </span>
+                                                <span className="ms-2 template-row-drag">
+                                                    <MdiIcon path={mdiDrag} size={20} />
+                                                </span>
                                             </div>
                                         </td>
                                     </tr>
@@ -369,10 +273,18 @@ export function TemplateListPage() {
                     </table>
                 </div>
             </section>
-
-            {dialogOpen && <TemplateDialog initial={editingTemplate} onSave={save} onCancel={() => setDialogOpen(false)} />}
-
+            {dialogTarget && (
+                <AddTransactionDialog template={dialogTarget} onClose={closeDialog} />
+            )}
             <ConfirmDialog request={confirmRequest} onConfirm={confirmDelete} onCancel={() => setConfirmRequest(null)} />
         </>
     );
+}
+
+export function TemplateListPage() {
+    return <TemplateList schedule={false} />;
+}
+
+export function ScheduleListPage() {
+    return <TemplateList schedule />;
 }

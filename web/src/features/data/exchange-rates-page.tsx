@@ -1,73 +1,66 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { MdiIcon } from '@/app/mdi-icon';
 import { cn } from '@/shared/lib/utils';
 import { showSnackbarMessage } from '@/shared/components/snackbar';
 import { SettingSwitch } from '@/features/settings/settings-controls';
+import { getLatestExchangeRates, type LatestExchangeRateResponse } from '@/api/exchangeRates';
 import '@/styles/legacy/data-pages.scss';
 import { mdiRefresh } from '@mdi/js';
 
-interface DemoExchangeRate {
-    code: string;
-    name: string;
-    rate: number;
-}
-
-const BASE_CURRENCY = 'JPY';
-
-const INITIAL_RATES: DemoExchangeRate[] = [
-    { code: 'USD', name: 'US Dollar', rate: 148.52 },
-    { code: 'EUR', name: 'Euro', rate: 158.31 },
-    { code: 'GBP', name: 'British Pound', rate: 186.74 },
-    { code: 'CNY', name: 'Chinese Yuan', rate: 20.58 },
-    { code: 'KRW', name: 'South Korean Won', rate: 0.1069 },
-    { code: 'AUD', name: 'Australian Dollar', rate: 97.82 },
-    { code: 'CAD', name: 'Canadian Dollar', rate: 108.4 },
-    { code: 'CHF', name: 'Swiss Franc', rate: 168.92 },
-    { code: 'HKD', name: 'Hong Kong Dollar', rate: 19.02 },
-    { code: 'SGD', name: 'Singapore Dollar', rate: 110.35 },
-    { code: 'THB', name: 'Thai Baht', rate: 4.32 },
-    { code: 'TWD', name: 'New Taiwan Dollar', rate: 4.71 },
-];
-
 const rateFormatter = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 const inverseFormatter = new Intl.NumberFormat('en-US', { minimumFractionDigits: 4, maximumFractionDigits: 6 });
+const currencyNames = new Intl.DisplayNames(['en'], { type: 'currency' });
 
-function nowStamp(): string {
-    const now = new Date();
-    const pad = (value: number) => String(value).padStart(2, '0');
-    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+function formatUpdateTime(unixTime: number): string {
+    if (!unixTime) {
+        return '—';
+    }
+    return new Date(unixTime * 1000).toLocaleString('en-US', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+    });
 }
 
 export function ExchangeRatePage() {
     const [updating, setUpdating] = useState(false);
     const [autoUpdate, setAutoUpdate] = useState(false);
-    const [lastUpdated, setLastUpdated] = useState('2026-12-08 09:30');
+    const [data, setData] = useState<LatestExchangeRateResponse | null>(null);
 
-    function updateFromServer(): void {
+    const loadRates = useCallback(async () => {
         setUpdating(true);
-        window.setTimeout(() => {
+        try {
+            setData(await getLatestExchangeRates());
+        } catch (error) {
+            showSnackbarMessage(error instanceof Error ? error.message : 'Failed to load exchange rates');
+        } finally {
             setUpdating(false);
-            setLastUpdated(nowStamp());
-            showSnackbarMessage('Exchange rates updated');
-        }, 1000);
-    }
+        }
+    }, []);
+
+    useEffect(() => {
+        void loadRates();
+    }, [loadRates]);
 
     function toggleAutoUpdate(checked: boolean): void {
         setAutoUpdate(checked);
         showSnackbarMessage(`Auto update has been ${checked ? 'enabled' : 'disabled'}`);
     }
 
+    const rates = [...(data?.exchangeRates ?? [])].sort((left, right) => left.currency.localeCompare(right.currency));
+
     return (
         <section className="folio-panel">
             <div className="folio-panel__title">
                 <span>Exchange Rates Data</span>
-
                 <div className="ms-auto flex items-center gap-2">
                     <button
                         type="button"
                         className="folio-btn folio-btn--tonal"
                         disabled={updating}
-                        onClick={updateFromServer}
+                        onClick={() => void loadRates()}
                     >
                         <MdiIcon path={mdiRefresh} size={18} className={cn(updating && 'animate-spin')} />
                         {updating ? 'Updating...' : 'Update from Server'}
@@ -76,9 +69,9 @@ export function ExchangeRatePage() {
             </div>
 
             <div className="data-rate-meta">
-                <span className="data-rate-caption">Data source: European Central Bank</span>
-                <span className="data-rate-caption">Last updated: {lastUpdated}</span>
-                <span className="data-rate-caption">Base currency: {BASE_CURRENCY}</span>
+                <span className="data-rate-caption">Data source: {data?.dataSource || '—'}</span>
+                <span className="data-rate-caption">Last updated: {formatUpdateTime(data?.updateTime ?? 0)}</span>
+                <span className="data-rate-caption">Base currency: {data?.baseCurrency || '—'}</span>
                 <span className="ms-auto flex items-center gap-2">
                     <SettingSwitch checked={autoUpdate} onChange={toggleAutoUpdate} />
                     <span className="text-body-medium">Enable Auto Update</span>
@@ -93,21 +86,24 @@ export function ExchangeRatePage() {
                         <tr>
                             <th>Currency</th>
                             <th>Name</th>
-                            <th className="data-col-num">Rate (1 unit in {BASE_CURRENCY})</th>
-                            <th className="data-col-num">Inverse (1 {BASE_CURRENCY})</th>
+                            <th className="data-col-num">Rate (1 unit in {data?.baseCurrency || 'base'})</th>
+                            <th className="data-col-num">Inverse (1 {data?.baseCurrency || 'base'})</th>
                         </tr>
                     </thead>
                     <tbody>
-                        {INITIAL_RATES.map((exchangeRate) => (
-                            <tr key={exchangeRate.code}>
-                                <td>
-                                    <span className="folio-chip">{exchangeRate.code}</span>
-                                </td>
-                                <td>{exchangeRate.name}</td>
-                                <td className="data-col-num">{rateFormatter.format(exchangeRate.rate)}</td>
-                                <td className="data-col-num">{inverseFormatter.format(1 / exchangeRate.rate)}</td>
-                            </tr>
-                        ))}
+                        {rates.map((exchangeRate) => {
+                            const rate = Number(exchangeRate.rate);
+                            return (
+                                <tr key={exchangeRate.currency}>
+                                    <td>
+                                        <span className="folio-chip">{exchangeRate.currency}</span>
+                                    </td>
+                                    <td>{currencyNames.of(exchangeRate.currency) ?? exchangeRate.currency}</td>
+                                    <td className="data-col-num">{Number.isFinite(rate) ? rateFormatter.format(rate) : '—'}</td>
+                                    <td className="data-col-num">{Number.isFinite(rate) && rate !== 0 ? inverseFormatter.format(1 / rate) : '—'}</td>
+                                </tr>
+                            );
+                        })}
                     </tbody>
                 </table>
             </div>

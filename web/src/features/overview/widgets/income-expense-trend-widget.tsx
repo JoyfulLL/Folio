@@ -1,11 +1,16 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
+import { useNavigate } from 'react-router';
 import type { EChartsCoreOption } from 'echarts/core';
 import { mdiPoll } from '@mdi/js';
 import { EChart } from '@/shared/components/echart';
-import { EXPENSE_TREND } from '../demo-data';
+import { OVERVIEW_TRANSACTION_TYPE, monthlyTransactionListUrl, useExpenseTrend } from '../overview-data';
 import { WidgetCard } from './widget-card';
 
 export function IncomeExpenseTrendWidget() {
+    const navigate = useNavigate();
+    const { data, loading } = useExpenseTrend();
+    const points = data ?? [];
+
     const option = useMemo<EChartsCoreOption>(() => ({
         animation: false,
         grid: { left: 2, right: 2, top: 8, bottom: 2 },
@@ -14,7 +19,7 @@ export function IncomeExpenseTrendWidget() {
             type: 'category',
             boundaryGap: false,
             show: false,
-            data: EXPENSE_TREND.map((point) => point.month),
+            data: points.map((point) => point.month),
         },
         yAxis: {
             type: 'value',
@@ -26,7 +31,7 @@ export function IncomeExpenseTrendWidget() {
                 type: 'line',
                 smooth: true,
                 symbol: 'none',
-                data: EXPENSE_TREND.map((point) => point.amount),
+                data: points.map((point) => point.amount),
                 lineStyle: { width: 2, color: '#3ba191' },
                 areaStyle: {
                     color: {
@@ -43,11 +48,23 @@ export function IncomeExpenseTrendWidget() {
                 },
             },
         ],
-    }), []);
+    }), [points]);
+
+    const handleClick = useCallback((params: unknown) => {
+        const dataIndex = (params as { dataIndex?: number }).dataIndex;
+        const key = typeof dataIndex === 'number' ? points[dataIndex]?.key : undefined;
+        if (key) {
+            navigate(monthlyTransactionListUrl(key, OVERVIEW_TRANSACTION_TYPE.expense));
+        }
+    }, [navigate, points]);
 
     return (
         <WidgetCard title="Expense Trends" icon={mdiPoll} className="overview-widget--flush-body">
-            <EChart option={option} className="h-full w-full" />
+            {loading && points.length === 0 ? (
+                <div className="overview-widget__empty"><span>Loading…</span></div>
+            ) : (
+                <EChart option={option} className="h-full w-full" onClick={handleClick} />
+            )}
         </WidgetCard>
     );
 }

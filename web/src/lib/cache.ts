@@ -16,6 +16,7 @@ import {
 } from '@/consts/cache.ts';
 
 import { isFunction, isObject, isNumber } from './common.ts';
+import { resolveBackendAssetUrl } from './web.ts';
 import services from './services.ts';
 import logger from './logger.ts';
 
@@ -127,7 +128,7 @@ function deleteAuthenticatedCacheEntry(cacheType: FileCacheType, originalUrl: st
         return Promise.resolve(false);
     }
 
-    const url = new URL(originalUrl, window.location.href);
+    const url = new URL(resolveBackendAssetUrl(originalUrl), window.location.href);
     url.searchParams.delete('token');
 
     return window.caches.open(cacheType.key).then(cache => cache.delete(url.href)).catch(error => {
@@ -145,7 +146,7 @@ function deleteAuthenticatedCacheEntries(cacheType: FileCacheType, originalUrls:
 
     for (const originalUrl of originalUrls) {
         if (originalUrl) {
-            const url = new URL(originalUrl, window.location.href);
+            const url = new URL(resolveBackendAssetUrl(originalUrl), window.location.href);
             url.searchParams.delete('token');
             urls.push(url.href);
         }

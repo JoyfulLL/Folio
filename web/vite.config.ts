@@ -29,7 +29,17 @@ const disableHeicDecoder = process.env['FOLIO_HEIC_DECODER'] === 'none';
 const serverProxy = {
     '/server_settings.js': { target: 'http://127.0.0.1:8080/', changeOrigin: true },
     '/oauth2': { target: 'http://127.0.0.1:8080/', changeOrigin: true },
-    '/api': { target: 'http://127.0.0.1:8080/', changeOrigin: true },
+    '/api': {
+        target: 'http://127.0.0.1:8080/',
+        changeOrigin: true,
+        // Source modules under src/api/ are also requested as /api/*.ts because
+        // Vite's root is web/src. Let Vite serve those instead of proxying them.
+        bypass(req) {
+            if (/\.(?:ts|tsx)(?:\?|$)/.test(req.url ?? '')) {
+                return req.url;
+            }
+        },
+    },
     '/mcp': { target: 'http://127.0.0.1:8080/', changeOrigin: true },
     '/avatar': { target: 'http://127.0.0.1:8080/', changeOrigin: true },
     '/pictures': { target: 'http://127.0.0.1:8080/', changeOrigin: true },
@@ -64,6 +74,29 @@ export default defineConfig(() => ({
         outDir: BUILD_DIR,
         emptyOutDir: true,
         sourcemap: false,
+        rolldownOptions: {
+            output: {
+                assetFileNames: assetInfo => {
+                    const fileExt = assetInfo.names[0]?.split('.').pop();
+
+                    if (!fileExt) {
+                        throw new Error('Invalid asset file name.');
+                    }
+
+                    let assetType = fileExt;
+
+                    if (/png|jpe?g|gif|tiff|bmp|ico/i.test(fileExt)) {
+                        assetType = 'img';
+                    } else if (/ttf|woff|woff2|svg|eot/i.test(fileExt)) {
+                        assetType = 'fonts';
+                    }
+
+                    return `${assetType}/[name]-[hash][extname]`;
+                },
+                chunkFileNames: 'js/[name]-[hash].js',
+                entryFileNames: 'js/[name]-[hash].js',
+            },
+        },
     },
     server: {
         host: '0.0.0.0',

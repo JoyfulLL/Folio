@@ -35,6 +35,14 @@
         white-space: nowrap;
     }
 
+    .overview-widget__header .folio-nav-btn {
+        width: 28px;
+        min-width: 28px;
+        height: 28px;
+        max-height: 28px;
+        margin-inline-start: auto;
+    }
+
     .overview-widget__body {
         flex: 1 1 auto;
         min-height: 0;
@@ -537,6 +545,73 @@
     padding-block-end: 8px;
 }
 
+.overview-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.overview-list__row {
+    display: flex;
+    min-width: 0;
+    min-height: 40px;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: var(--ebk-radius-md);
+    background: transparent;
+    color: inherit;
+    text-align: start;
+    text-decoration: none;
+    cursor: pointer;
+
+    &:hover {
+        background: rgba(var(--v-theme-primary), 0.07);
+    }
+
+    &--two-line {
+        min-height: 48px;
+        align-items: flex-start;
+    }
+}
+
+.overview-list__title {
+    min-width: 0;
+    overflow: hidden;
+    flex: 1 1 auto;
+    font-size: 0.875rem;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.overview-list__fallback-icon {
+    display: inline-flex;
+    width: 24px;
+    height: 24px;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    color: rgba(var(--v-theme-on-surface), 0.6);
+}
+
+.widget-setting-field {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 6px;
+    padding: 0;
+    border: 0;
+
+    > span,
+    > legend {
+        color: rgba(var(--v-theme-on-surface), 0.72);
+        font-size: 0.8125rem;
+        font-weight: 600;
+    }
+}
+
 .expense-ranking-widget__progress {
     display: flex;
     align-items: center;
@@ -555,5 +630,24 @@
 
     .overview-monthly-chart-overlay {
         color: rgba(var(--v-theme-on-surface), 0.55);
+    }
+}
+
+.overview-placeholder-widget {
+    display: flex;
+    height: 100%;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 16px;
+    border: 1px solid rgba(var(--ebk-border), 0.075);
+    border-radius: var(--ebk-radius-lg);
+    background: rgb(var(--v-theme-surface));
+    color: rgba(var(--v-theme-on-surface), 0.7);
+
+    small {
+        color: rgba(var(--v-theme-on-surface), 0.45);
+        text-align: center;
     }
 }

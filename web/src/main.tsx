@@ -4,7 +4,10 @@ import { RouterProvider } from 'react-router';
 import 'line-awesome/dist/line-awesome/css/line-awesome.css';
 import '@/styles/index.css';
 import { AppProviders } from '@/app/providers';
+import { installGlobalErrorHandlers } from '@/app/global-error-handlers';
 import { router } from '@/app/router';
+
+installGlobalErrorHandlers();
 
 const container = document.getElementById('root');
 

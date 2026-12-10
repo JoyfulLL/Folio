@@ -1,22 +1,18 @@
 import { useMemo } from 'react';
 import { useThemeStore } from '@/stores/theme';
 import { EChart } from '@/shared/components/echart';
-import {
-    EXPENSE_SERIES,
-    INCOME_SERIES,
-    MONTH_LABELS,
-    NET_WORTH_SERIES,
-    formatMoney,
-    getCategoricalItems,
-    type AnalysisType,
-    type ChartDataTypeOption,
-} from '@/features/statistics/demo-data';
+import { formatMoney } from '@/shared/lib/money';
+import type { AnalysisType, ChartDataTypeOption, CategoricalItem, SeriesPoint } from '@/features/statistics/statistics-data';
 
 interface StatisticsChartProps {
     analysisType: AnalysisType;
     chartType: string;
     dataType: ChartDataTypeOption;
-    items?: ReturnType<typeof getCategoricalItems>;
+    items?: CategoricalItem[];
+    series?: SeriesPoint[];
+    accountNames?: string[];
+    height?: number | string;
+    compact?: boolean;
 }
 
 function useChartTheme() {
@@ -33,20 +29,16 @@ function useChartTheme() {
     }, [mode]);
 }
 
-export function StatisticsChart({ analysisType, chartType, dataType, items: itemsProp }: StatisticsChartProps) {
+export function StatisticsChart({ analysisType, chartType, dataType, items: itemsProp, series: seriesProp = [], accountNames = [], height = 560, compact = false }: StatisticsChartProps) {
     const theme = useChartTheme();
     const isDark = theme.text !== '#5c534a';
 
     const option = useMemo(() => {
         if (analysisType === 'categorical') {
-            const items = itemsProp && itemsProp.length > 0 ? itemsProp : getCategoricalItems(dataType);
+            const items = itemsProp ?? [];
 
             if (dataType.kind === 'overview') {
-                const accounts = [
-                    { name: 'Bank of Tokyo' },
-                    { name: 'Cash Wallet' },
-                    { name: 'PayPay' },
-                ];
+                const accounts = accountNames.slice(0, 5).map((name) => ({ name }));
                 return {
                     backgroundColor: 'transparent',
                     tooltip: {
@@ -72,11 +64,13 @@ export function StatisticsChart({ analysisType, chartType, dataType, items: item
                                 ...items.slice(0, 5).map((item) => ({ name: item.name, itemStyle: { color: item.color } })),
                                 ...accounts.map((account) => ({ name: account.name, itemStyle: { color: '#9a8f82' } })),
                             ],
-                            links: items.slice(0, 5).flatMap((item, index) => [
-                                { source: item.name, target: 'Bank of Tokyo', value: Math.round(item.value * (0.55 + index * 0.03)) },
-                                { source: item.name, target: 'Cash Wallet', value: Math.round(item.value * 0.2) },
-                                { source: item.name, target: 'PayPay', value: Math.round(item.value * 0.15) },
-                            ]),
+                            links: items.slice(0, 5).flatMap((item, index) =>
+                                accounts.map((account, accountIndex) => ({
+                                    source: item.name,
+                                    target: account.name,
+                                    value: Math.round(item.value * (0.6 / Math.max(1, accounts.length) + index * 0.01 + accountIndex * 0.01)),
+                                })),
+                            ),
                         },
                     ],
                 };
@@ -123,7 +117,7 @@ export function StatisticsChart({ analysisType, chartType, dataType, items: item
                     formatter: (params: { name: string; value: number; percent: number }) =>
                         `${params.name}<br/>${formatMoney(params.value)} (${params.percent.toFixed(2)}%)`,
                 },
-                legend: {
+                legend: compact ? { show: false } : {
                     orient: 'horizontal',
                     bottom: 8,
                     left: 'center',
@@ -135,27 +129,23 @@ export function StatisticsChart({ analysisType, chartType, dataType, items: item
                 series: [
                     {
                         type: 'pie',
-                        radius: ['44%', '68%'],
-                        center: ['50%', '46%'],
+                        radius: compact ? ['42%', '66%'] : ['44%', '68%'],
+                        center: ['50%', compact ? '50%' : '46%'],
                         avoidLabelOverlap: true,
                         itemStyle: { borderRadius: 6, borderColor: isDark ? '#26231f' : '#ffffff', borderWidth: 2 },
-                        label: { color: theme.text, fontSize: 12, formatter: '{b}\n{d}%' },
-                        labelLine: { lineStyle: { color: theme.line } },
+                        label: compact
+                            ? { show: false }
+                            : { color: theme.text, fontSize: 12, formatter: '{b}\n{d}%' },
+                        labelLine: compact ? { show: false } : { lineStyle: { color: theme.line } },
                         data: items.map((item) => ({ name: item.name, value: item.value })),
                     },
                 ],
             };
         }
 
-        const labels = MONTH_LABELS;
         const isAsset = analysisType === 'asset';
-        const values = isAsset
-            ? NET_WORTH_SERIES
-            : dataType.kind === 'income'
-              ? INCOME_SERIES
-              : dataType.kind === 'net'
-                ? INCOME_SERIES.map((income, index) => income - EXPENSE_SERIES[index])
-                : EXPENSE_SERIES;
+        const labels = seriesProp.map((point) => point.label);
+        const values = seriesProp.map((point) => point.value);
         const color = isAsset ? '#3ba191' : dataType.kind === 'income' ? '#3ba191' : dataType.kind === 'net' ? '#7c8bd1' : '#e07a3f';
         const smooth = chartType === 'area' || chartType === 'smooth-area' || chartType === 'boxplot' || chartType === 'candlestick';
 
@@ -216,7 +206,7 @@ export function StatisticsChart({ analysisType, chartType, dataType, items: item
                       },
             ],
         };
-    }, [analysisType, chartType, dataType, theme, isDark, itemsProp]);
+    }, [analysisType, chartType, dataType, theme, isDark, itemsProp, seriesProp, accountNames, compact]);
 
-    return <EChart option={option} className="h-[560px] w-full" />;
+    return <EChart option={option} className="w-full" style={{ height }} />;
 }

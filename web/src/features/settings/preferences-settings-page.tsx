@@ -1,71 +1,16 @@
-import { useState } from 'react';
+import { useNavigate } from 'react-router';
 import { showSnackbarMessage } from '@/shared/components/snackbar';
 import { SettingCard, SettingRow, SettingSelect, SettingSwitch } from '@/features/settings/settings-controls';
 import { useThemeStore, type ThemeMode } from '@/stores/theme';
 import { useSettingsStore } from '@/stores/settings';
+import { useAppPreferences, type AppPreferences } from '@/lib/app-preferences';
 
-interface PreferencesState {
-    timezone: string;
-    showAccountBalance: boolean;
-    accountCategoryOrder: string;
-    chartColorScheme: string;
-    autoUpdateExchangeRates: boolean;
-    overviewLayout: string;
-    showAmountInHomePage: boolean;
-    timezoneForStatistics: string;
-    accountsInOverview: string;
-    categoriesInOverview: string;
-    tagsInOverview: string;
-    transactionsPerPage: string;
-    showMonthlyTotal: boolean;
-    totalAmountType: string;
-    showTagsInList: boolean;
-    showPictureIndicator: boolean;
-    defaultKeywordMatchMode: string;
-    autoSaveDraft: string;
-    autoAddGeolocation: boolean;
-    pictureQuality: string;
-    confirmClipboard: boolean;
-    autoUploadAiPicture: boolean;
-    rememberImportFileType: boolean;
-    insightsDefaultDateRange: string;
-    showTagsInInsights: boolean;
-    accountsInTotal: string;
-    hideCategoriesWithoutAccounts: boolean;
-    reconciliationDateRange: string;
-    currencySortBy: string;
-}
+type PreferencesState = AppPreferences;
 
-const INITIAL_PREFERENCES: PreferencesState = {
-    timezone: 'Asia/Tokyo',
-    showAccountBalance: true,
-    accountCategoryOrder: 'Default',
-    chartColorScheme: 'Default',
-    autoUpdateExchangeRates: false,
-    overviewLayout: 'Default',
-    showAmountInHomePage: true,
-    timezoneForStatistics: 'transaction',
-    accountsInOverview: 'All',
-    categoriesInOverview: 'All',
-    tagsInOverview: 'All',
-    transactionsPerPage: '25',
-    showMonthlyTotal: true,
-    totalAmountType: 'inflowsOutflows',
-    showTagsInList: true,
-    showPictureIndicator: true,
-    defaultKeywordMatchMode: 'partial',
-    autoSaveDraft: 'disabled',
-    autoAddGeolocation: false,
-    pictureQuality: 'original',
-    confirmClipboard: true,
-    autoUploadAiPicture: false,
-    rememberImportFileType: true,
-    insightsDefaultDateRange: 'last30',
-    showTagsInInsights: true,
-    accountsInTotal: 'All',
-    hideCategoriesWithoutAccounts: false,
-    reconciliationDateRange: 'last30',
-    currencySortBy: 'default',
+const COLOR_SCHEME_LABELS: Record<string, string> = {
+    default: 'Default',
+    colorful: 'Colorful',
+    monochrome: 'Monochrome',
 };
 
 const OPTIONS = {
@@ -84,7 +29,7 @@ const OPTIONS = {
     ],
     timezoneForStatistics: [
         { value: 'transaction', label: 'Transaction timezone' },
-        { value: 'user', label: 'User timezone' },
+        { value: 'local', label: 'Local timezone' },
     ],
     transactionsPerPage: [
         { value: '10', label: '10' },
@@ -132,6 +77,7 @@ const OPTIONS = {
 };
 
 export function PreferencesSettingsPage() {
+    const navigate = useNavigate();
     const mode = useThemeStore((state) => state.mode);
     const setMode = useThemeStore((state) => state.setMode);
     const showAddButton = useSettingsStore((state) => state.showAddTransactionButtonInDesktopNavbar);
@@ -139,14 +85,25 @@ export function PreferencesSettingsPage() {
     const showInsightsButton = useSettingsStore((state) => state.showInsightsExplorerButtonInDesktopNavbar);
     const setShowInsightsButton = useSettingsStore((state) => state.setShowInsightsExplorerButtonInDesktopNavbar);
 
-    const [prefs, setPrefs] = useState<PreferencesState>({ ...INITIAL_PREFERENCES });
+    const [prefs, updatePrefs] = useAppPreferences();
 
     function setPref<K extends keyof PreferencesState>(field: K, value: PreferencesState[K]): void {
-        setPrefs((current) => ({ ...current, [field]: value }));
+        updatePrefs({ [field]: value });
     }
 
-    function showDemoOnlyMessage(): void {
-        showSnackbarMessage('This setting is not available in the demo');
+    function chooseOption(field: 'accountCategoryOrder' | 'colorScheme', label: string, options: string[]): void {
+        const value = window.prompt(label, prefs[field])?.trim();
+
+        if (!value) {
+            return;
+        }
+
+        if (!options.includes(value)) {
+            showSnackbarMessage(`Choose one of: ${options.join(', ')}`);
+            return;
+        }
+
+        setPref(field, value);
     }
 
     return (
@@ -173,13 +130,21 @@ export function PreferencesSettingsPage() {
                     />
                 </SettingRow>
                 <SettingRow label="Account Category Order">
-                    <button type="button" className="folio-btn" onClick={showDemoOnlyMessage}>
+                    <button
+                        type="button"
+                        className="folio-btn"
+                        onClick={() => chooseOption('accountCategoryOrder', 'Account category order', ['Default', 'Custom'])}
+                    >
                         {prefs.accountCategoryOrder}
                     </button>
                 </SettingRow>
                 <SettingRow label="Chart Color Scheme">
-                    <button type="button" className="folio-btn" onClick={showDemoOnlyMessage}>
-                        {prefs.chartColorScheme}
+                    <button
+                        type="button"
+                        className="folio-btn"
+                        onClick={() => chooseOption('colorScheme', 'Chart color scheme', ['default', 'colorful', 'monochrome'])}
+                    >
+                        {COLOR_SCHEME_LABELS[prefs.colorScheme] ?? prefs.colorScheme}
                     </button>
                 </SettingRow>
                 <SettingRow label="Auto-update Exchange Rates Data">
@@ -201,7 +166,7 @@ export function PreferencesSettingsPage() {
 
             <SettingCard title="Overview Page">
                 <SettingRow label="Home Page Layout">
-                    <button type="button" className="folio-btn" onClick={showDemoOnlyMessage}>
+                    <button type="button" className="folio-btn" onClick={() => navigate('/overview/edit')}>
                         {prefs.overviewLayout}
                     </button>
                 </SettingRow>
@@ -213,23 +178,23 @@ export function PreferencesSettingsPage() {
                 </SettingRow>
                 <SettingRow label="Timezone Used for Statistics" controlWidth="24rem">
                     <SettingSelect
-                        value={prefs.timezoneForStatistics}
+                        value={prefs.statisticsTimezone}
                         options={OPTIONS.timezoneForStatistics}
-                        onChange={(value) => setPref('timezoneForStatistics', value)}
+                        onChange={(value) => setPref('statisticsTimezone', value)}
                     />
                 </SettingRow>
                 <SettingRow label="Accounts Included in Overview Statistics">
-                    <button type="button" className="folio-btn" onClick={showDemoOnlyMessage}>
+                    <button type="button" className="folio-btn" onClick={() => navigate('/account/list')}>
                         {prefs.accountsInOverview}
                     </button>
                 </SettingRow>
                 <SettingRow label="Transaction Categories Included in Overview Statistics">
-                    <button type="button" className="folio-btn" onClick={showDemoOnlyMessage}>
+                    <button type="button" className="folio-btn" onClick={() => navigate('/category/list')}>
                         {prefs.categoriesInOverview}
                     </button>
                 </SettingRow>
                 <SettingRow label="Transaction Tags Included in Overview Statistics">
-                    <button type="button" className="folio-btn" onClick={showDemoOnlyMessage}>
+                    <button type="button" className="folio-btn" onClick={() => navigate('/tag/list')}>
                         {prefs.tagsInOverview}
                     </button>
                 </SettingRow>
@@ -270,9 +235,9 @@ export function PreferencesSettingsPage() {
                 </SettingRow>
                 <SettingRow label="Default Keyword Search Matching Mode" controlWidth="24rem">
                     <SettingSelect
-                        value={prefs.defaultKeywordMatchMode}
+                        value={prefs.keywordMatchMode}
                         options={OPTIONS.keywordMatchModes}
-                        onChange={(value) => setPref('defaultKeywordMatchMode', value)}
+                        onChange={(value) => setPref('keywordMatchMode', value)}
                     />
                 </SettingRow>
             </SettingCard>
@@ -345,7 +310,7 @@ export function PreferencesSettingsPage() {
 
             <SettingCard title="Account List Page">
                 <SettingRow label="Accounts Included in Total">
-                    <button type="button" className="folio-btn" onClick={showDemoOnlyMessage}>
+                    <button type="button" className="folio-btn" onClick={() => navigate('/account/list')}>
                         {prefs.accountsInTotal}
                     </button>
                 </SettingRow>

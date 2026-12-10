@@ -26,6 +26,11 @@ export interface UserCustomIconDeleteRequest {
     readonly id: string;
 }
 
+// Icon image URLs are never built here. GET /icons/:file requires a derived
+// scoped token that only the server generates, so the frontend always uses the
+// `originalUrl` values returned by v1/custom_icons/list.json (kept in the
+// customIcons store), exactly like the original Vue app.
+
 export function listCustomIcons(): Promise<UserCustomIconListResponse> {
     return request<UserCustomIconListResponse>('get', 'v1/custom_icons/list.json');
 }

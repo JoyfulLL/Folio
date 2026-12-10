@@ -91,6 +91,25 @@ export interface AccountInfoResponse {
     readonly creditCardExpireMonth?: number;
     readonly creditCardExpireYear?: number;
     readonly creditCardCardholderName?: string;
+    readonly creditCardStatementDateIncludeTransaction?: boolean;
+    readonly creditCardRepaymentDateType?: number;
+    readonly creditCardRepaymentDaysAfterStatement?: number;
+    readonly creditCardRepaymentDayOfMonth?: number;
+    readonly creditCardStatementReminderEnabled?: boolean;
+    readonly creditCardStatementEmailEnabled?: boolean;
+    readonly creditCardRepaymentReminderEnabled?: boolean;
+    readonly creditCardRepaymentReminderDaysBefore?: number;
+    readonly creditCardNotificationMinutesOfDay?: number;
+    readonly creditCardNotificationTimezoneName?: string;
+    readonly creditCardNotificationTimezoneUtcOffset?: number;
+    readonly creditCardIsEntityCard?: boolean;
+    readonly creditCardCurrencyLimit?: string;
+    readonly creditCardRepaymentStatus?: {
+        readonly scheduledDate: number;
+        readonly statementDate: number;
+        readonly paid: boolean;
+        readonly source: number;
+    };
     readonly displayOrder: number;
     readonly isAsset?: boolean;
     readonly isLiability?: boolean;
@@ -120,6 +139,15 @@ export interface TransactionTagInfoResponse {
     readonly hidden: boolean;
 }
 
+// Ported from src/models/transaction_picture_info.ts (original Vue app):
+// GET /pictures/:file requires a derived scoped token that only the server
+// generates, so the frontend always keeps and uses the `originalUrl` values
+// returned by the API responses.
+export interface TransactionPictureInfoBasicResponse {
+    readonly pictureId: string;
+    readonly originalUrl: string;
+}
+
 export interface TransactionInfoResponse {
     readonly id: string;
     readonly timeSequenceId: string;
@@ -128,6 +156,8 @@ export interface TransactionInfoResponse {
     readonly category?: TransactionCategoryInfoResponse;
     readonly time: number;
     readonly utcOffset: number;
+    readonly timeZone?: string;
+    readonly geoLocation?: string;
     readonly sourceAccountId: string;
     readonly sourceAccount?: AccountInfoResponse;
     readonly destinationAccountId: string;
@@ -137,7 +167,7 @@ export interface TransactionInfoResponse {
     readonly hideAmount: boolean;
     readonly tagIds: string[];
     readonly tags?: TransactionTagInfoResponse[];
-    readonly pictures?: unknown[];
+    readonly pictures?: TransactionPictureInfoBasicResponse[];
     readonly comment: string;
     readonly editable: boolean;
 }
@@ -191,8 +221,16 @@ export interface TransactionStatisticTrendsResponseItem {
 }
 
 export interface TransactionTemplateInfoResponse extends TransactionInfoResponse {
-    readonly templateId: string;
+    readonly templateType: number;
     readonly name: string;
+    readonly scheduledFrequencyType?: number;
+    readonly scheduledFrequency?: string;
+    readonly scheduledStartDate?: string;
+    readonly scheduledEndDate?: string;
+    readonly scheduledAt?: number;
+    readonly timeZone?: string;
+    readonly displayOrder: number;
+    readonly hidden: boolean;
 }
 
 export interface InsightsExplorerInfoResponse {

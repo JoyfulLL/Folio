@@ -4,17 +4,18 @@ import { mdiEyeOffOutline, mdiEyeOutline, mdiRefresh } from '@mdi/js';
 import { GlassCard } from '@/components/liquid-glass';
 import { MdiIcon } from '@/app/mdi-icon';
 import { formatMoney } from '@/shared/lib/money';
-import { CURRENT_MONTH_LABEL } from '../demo-data';
-import { useMonthOverview } from '../overview-data';
+import { OVERVIEW_TRANSACTION_TYPE, TODAY, monthlyTransactionListUrl, useMonthOverview } from '../overview-data';
 
 export function MonthlyExpenseWidget() {
     const [visible, setVisible] = useState(true);
     const { data, loading, error, reload } = useMonthOverview();
 
-    const monthLabel = data?.monthLabel ?? CURRENT_MONTH_LABEL;
+    const monthLabel = data?.monthLabel ?? new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'long' }).format(TODAY);
     const expense = data?.expense ?? 0;
     const income = data?.income ?? 0;
     const failed = !loading && !!error && !data;
+    const monthKey = `${TODAY.getFullYear()}-${String(TODAY.getMonth() + 1).padStart(2, '0')}`;
+    const detailsUrl = monthlyTransactionListUrl(monthKey, OVERVIEW_TRANSACTION_TYPE.expense);
 
     return (
         <GlassCard className="overview-widget monthly-expense-widget relative h-full rounded-[12px]">
@@ -58,7 +59,7 @@ export function MonthlyExpenseWidget() {
                             </span>
                         </div>
 
-                        <Link to="/transaction/list" className="monthly-details-btn mt-4">View Details</Link>
+                        <Link to={detailsUrl} className="monthly-details-btn mt-4">View Details</Link>
                     </div>
                 )}
 

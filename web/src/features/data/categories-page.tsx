@@ -1,8 +1,14 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { createClientSessionId } from '@/shared/lib/id';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { MdiIcon } from '@/app/mdi-icon';
 import { cn } from '@/shared/lib/utils';
 import { showSnackbarMessage } from '@/shared/components/snackbar';
 import { ConfirmDialog, type ConfirmDialogRequest } from '@/features/data/confirm-dialog';
+import { addCategory, deleteCategory, listCategories, modifyCategory } from '@/api/categories';
+import type { TransactionCategoryInfoResponse } from '@/api/types';
+import { ALL_CATEGORY_ICONS } from '@/consts/icon';
+import { ItemIcon } from '@/components/base/item-icon';
+import { IconType } from '@/core/icon';
 import '@/styles/legacy/data-pages.scss';
 import {
     mdiCartOutline,
@@ -24,56 +30,74 @@ import {
 
 type CategoryType = 'income' | 'expense';
 
-interface DemoCategory {
-    id: number;
+interface CategoryRow {
+    id: string;
+    parentId: string;
     name: string;
     icon: string;
+    iconType: number;
     color: string;
     type: CategoryType;
     comment: string;
+    hidden: boolean;
 }
 
-const COLOR_PRESETS = ['#e07a3f', '#4f8fbf', '#d9a036', '#7c8bd1', '#3ba191', '#c46b8e', '#b3652c', '#8a7cc4', '#5f9ea0', '#e05c5c'];
+const CATEGORY_TYPE_IDS: Record<CategoryType, number> = { income: 1, expense: 2 };
+const COLOR_PRESETS = ['e07a3f', '4f8fbf', 'd9a036', '7c8bd1', '3ba191', 'c46b8e', 'b3652c', '8a7cc4', '5f9ea0', 'e05c5c'];
 
 const COLOR_CLASSES: Record<string, string> = {
-    '#e07a3f': 'data-color-1',
-    '#4f8fbf': 'data-color-2',
-    '#d9a036': 'data-color-3',
-    '#7c8bd1': 'data-color-4',
-    '#3ba191': 'data-color-5',
-    '#c46b8e': 'data-color-6',
-    '#b3652c': 'data-color-7',
-    '#8a7cc4': 'data-color-8',
-    '#5f9ea0': 'data-color-9',
-    '#e05c5c': 'data-color-10',
+    e07a3f: 'data-color-1',
+    '4f8fbf': 'data-color-2',
+    d9a036: 'data-color-3',
+    '7c8bd1': 'data-color-4',
+    '3ba191': 'data-color-5',
+    c46b8e: 'data-color-6',
+    b3652c: 'data-color-7',
+    '8a7cc4': 'data-color-8',
+    '5f9ea0': 'data-color-9',
+    e05c5c: 'data-color-10',
 };
 
-const ICON_PRESETS: Array<{ value: string; label: string }> = [
-    { value: mdiCashMultiple, label: 'Cash' },
-    { value: mdiHomeCity, label: 'Home' },
-    { value: mdiCartOutline, label: 'Cart' },
-    { value: mdiSilverwareForkKnife, label: 'Dining' },
-    { value: mdiTrainCar, label: 'Transport' },
-    { value: mdiFlashOutline, label: 'Utilities' },
-    { value: mdiShoppingOutline, label: 'Shopping' },
-    { value: mdiMovieOpenOutline, label: 'Entertainment' },
-    { value: mdiPlayCircleOutline, label: 'Subscription' },
+const ICON_PRESETS: Array<{ value: string; label: string; id: string }> = [
+    { value: mdiCashMultiple, label: 'Cash', id: '1' },
+    { value: mdiHomeCity, label: 'Home', id: '10' },
+    { value: mdiCartOutline, label: 'Cart', id: '100' },
+    { value: mdiSilverwareForkKnife, label: 'Dining', id: '2' },
+    { value: mdiTrainCar, label: 'Transport', id: '130' },
+    { value: mdiFlashOutline, label: 'Utilities', id: '160' },
+    { value: mdiShoppingOutline, label: 'Shopping', id: '110' },
+    { value: mdiMovieOpenOutline, label: 'Entertainment', id: '150' },
+    { value: mdiPlayCircleOutline, label: 'Subscription', id: '155' },
 ];
 
-const INITIAL_CATEGORIES: DemoCategory[] = [
-    { id: 1, name: 'Salary', icon: mdiCashMultiple, color: '#3ba191', type: 'income', comment: 'Monthly salary' },
-    { id: 2, name: 'Rent', icon: mdiHomeCity, color: '#e07a3f', type: 'expense', comment: '' },
-    { id: 3, name: 'Groceries', icon: mdiCartOutline, color: '#4f8fbf', type: 'expense', comment: '' },
-    { id: 4, name: 'Dining', icon: mdiSilverwareForkKnife, color: '#d9a036', type: 'expense', comment: '' },
-    { id: 5, name: 'Transport', icon: mdiTrainCar, color: '#7c8bd1', type: 'expense', comment: '' },
-    { id: 6, name: 'Utilities', icon: mdiFlashOutline, color: '#c46b8e', type: 'expense', comment: '' },
-    { id: 7, name: 'Shopping', icon: mdiShoppingOutline, color: '#b3652c', type: 'expense', comment: '' },
-    { id: 8, name: 'Entertainment', icon: mdiMovieOpenOutline, color: '#8a7cc4', type: 'expense', comment: '' },
-    { id: 9, name: 'Subscription', icon: mdiPlayCircleOutline, color: '#5f9ea0', type: 'expense', comment: '' },
-];
+function toCategoryRow(category: TransactionCategoryInfoResponse, parentId = '0'): CategoryRow {
+    return {
+        id: category.id,
+        parentId,
+        name: category.name,
+        icon: category.icon,
+        iconType: category.iconType,
+        color: category.color,
+        type: category.type === 1 ? 'income' : 'expense',
+        comment: category.comment,
+        hidden: category.hidden,
+    };
+}
 
 function colorClass(color: string): string {
-    return COLOR_CLASSES[color] ?? 'data-color-10';
+    return COLOR_CLASSES[color.replace('#', '')] ?? 'data-color-10';
+}
+
+function IconView({ icon, iconType }: { icon: string; iconType: number }): ReactNode {
+    if (iconType === IconType.UserCustom) {
+        return <ItemIcon type="category" iconType={iconType} iconId={icon} size={20} />;
+    }
+
+    const iconClass = ALL_CATEGORY_ICONS[icon]?.icon;
+    if (iconClass) {
+        return <i className={iconClass} />;
+    }
+    return <MdiIcon path={icon || mdiCartOutline} size={18} />;
 }
 
 interface FieldProps {
@@ -96,11 +120,13 @@ interface CategoryForm {
     type: CategoryType;
     color: string;
     icon: string;
+    iconId: string;
+    iconType: number;
     comment: string;
 }
 
 interface CategoryDialogProps {
-    initial: DemoCategory | null;
+    initial: CategoryRow | null;
     onSave: (values: CategoryForm) => void;
     onCancel: () => void;
 }
@@ -108,8 +134,18 @@ interface CategoryDialogProps {
 function CategoryDialog({ initial, onSave, onCancel }: CategoryDialogProps) {
     const [form, setForm] = useState<CategoryForm>(() =>
         initial
-            ? { name: initial.name, type: initial.type, color: initial.color, icon: initial.icon, comment: initial.comment }
-            : { name: '', type: 'expense', color: '#4f8fbf', icon: mdiCartOutline, comment: '' },
+            ? {
+                  name: initial.name,
+                  type: initial.type,
+                  color: initial.color.replace('#', ''),
+                  icon: mdiCartOutline,
+                  iconId: initial.icon,
+                  // Preserve a user-custom icon assignment when editing, so an
+                  // existing custom icon survives a round-trip through this dialog.
+                  iconType: initial.iconType,
+                  comment: initial.comment,
+              }
+            : { name: '', type: 'expense', color: COLOR_PRESETS[1], icon: mdiCartOutline, iconId: ICON_PRESETS[2].id, iconType: 0, comment: '' },
     );
 
     useEffect(() => {
@@ -196,13 +232,13 @@ function CategoryDialog({ initial, onSave, onCancel }: CategoryDialogProps) {
                                 <div className="flex flex-wrap gap-1.5">
                                     {ICON_PRESETS.map((icon) => (
                                         <button
-                                            key={icon.value}
+                                            key={icon.id}
                                             type="button"
                                             title={icon.label}
                                             aria-label={icon.label}
                                             aria-pressed={form.icon === icon.value}
                                             className={cn('data-icon-pick', form.icon === icon.value && 'data-icon-pick--active')}
-                                            onClick={() => setForm((current) => ({ ...current, icon: icon.value }))}
+                                            onClick={() => setForm((current) => ({ ...current, icon: icon.value, iconId: icon.id, iconType: 0 }))}
                                         >
                                             <MdiIcon path={icon.value} size={20} />
                                         </button>
@@ -233,11 +269,33 @@ function CategoryDialog({ initial, onSave, onCancel }: CategoryDialogProps) {
 }
 
 export function CategoryListPage() {
-    const [categories, setCategories] = useState<DemoCategory[]>(INITIAL_CATEGORIES);
+    const [categories, setCategories] = useState<CategoryRow[]>([]);
     const [dialogOpen, setDialogOpen] = useState(false);
-    const [editingCategory, setEditingCategory] = useState<DemoCategory | null>(null);
+    const [editingCategory, setEditingCategory] = useState<CategoryRow | null>(null);
     const [confirmRequest, setConfirmRequest] = useState<ConfirmDialogRequest | null>(null);
-    const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
+    const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+
+    const loadCategories = useCallback(async () => {
+        try {
+            const grouped = await listCategories();
+            const rows: CategoryRow[] = [];
+            for (const list of Object.values(grouped)) {
+                for (const category of list ?? []) {
+                    rows.push(toCategoryRow(category));
+                    for (const subCategory of category.subCategories ?? []) {
+                        rows.push(toCategoryRow(subCategory, category.id));
+                    }
+                }
+            }
+            setCategories(rows);
+        } catch (error) {
+            showSnackbarMessage(error instanceof Error ? error.message : 'Failed to load categories');
+        }
+    }, []);
+
+    useEffect(() => {
+        void loadCategories();
+    }, [loadCategories]);
 
     const incomeCategories = categories.filter((category) => category.type === 'income');
     const expenseCategories = categories.filter((category) => category.type === 'expense');
@@ -247,28 +305,49 @@ export function CategoryListPage() {
         setDialogOpen(true);
     }
 
-    function openEditDialog(category: DemoCategory): void {
+    function openEditDialog(category: CategoryRow): void {
         setEditingCategory(category);
         setDialogOpen(true);
     }
 
-    function save(values: CategoryForm): void {
-        if (editingCategory) {
-            setCategories((current) =>
-                current.map((category) => (category.id === editingCategory.id ? { ...category, ...values } : category)),
-            );
-            showSnackbarMessage('Category has been updated');
-        } else {
-            setCategories((current) => [
-                ...current,
-                { id: Math.max(0, ...current.map((category) => category.id)) + 1, ...values },
-            ]);
-            showSnackbarMessage('Category has been added');
+    async function save(values: CategoryForm): Promise<void> {
+        try {
+            const type = CATEGORY_TYPE_IDS[values.type];
+            if (editingCategory) {
+                await modifyCategory({
+                    id: editingCategory.id,
+                    name: values.name,
+                    type,
+                    parentId: editingCategory.parentId,
+                    icon: values.iconId,
+                    iconType: values.iconType,
+                    color: values.color,
+                    comment: values.comment,
+                    hidden: editingCategory.hidden,
+                    clientSessionId: createClientSessionId(),
+                });
+                showSnackbarMessage('Category has been updated');
+            } else {
+                await addCategory({
+                    name: values.name,
+                    type,
+                    parentId: '0',
+                    icon: values.iconId,
+                    iconType: values.iconType,
+                    color: values.color,
+                    comment: values.comment,
+                    clientSessionId: createClientSessionId(),
+                });
+                showSnackbarMessage('Category has been added');
+            }
+            await loadCategories();
+            setDialogOpen(false);
+        } catch (error) {
+            showSnackbarMessage(error instanceof Error ? error.message : 'Failed to save category');
         }
-        setDialogOpen(false);
     }
 
-    function askDelete(category: DemoCategory): void {
+    function askDelete(category: CategoryRow): void {
         setPendingDeleteId(category.id);
         setConfirmRequest({
             title: 'Delete Category',
@@ -277,17 +356,22 @@ export function CategoryListPage() {
         });
     }
 
-    function confirmDelete(): void {
+    async function confirmDelete(): Promise<void> {
         if (pendingDeleteId === null) {
             return;
         }
-        setCategories((current) => current.filter((category) => category.id !== pendingDeleteId));
+        try {
+            await deleteCategory(pendingDeleteId);
+            showSnackbarMessage('Category has been deleted');
+            await loadCategories();
+        } catch (error) {
+            showSnackbarMessage(error instanceof Error ? error.message : 'Failed to delete category');
+        }
         setPendingDeleteId(null);
         setConfirmRequest(null);
-        showSnackbarMessage('Category has been deleted');
     }
 
-    const renderGroup = (rows: DemoCategory[]) => (
+    const renderGroup = (rows: CategoryRow[]) => (
         <div className="folio-table-wrap">
             <table className="folio-table">
                 <thead>
@@ -303,7 +387,7 @@ export function CategoryListPage() {
                             <td>
                                 <div className="data-cell-icon">
                                     <span className={cn('folio-item-icon', 'data-color-icon', colorClass(category.color))}>
-                                        <MdiIcon path={category.icon} size={18} />
+                                        <IconView icon={category.icon} iconType={category.iconType} />
                                     </span>
                                     <div className="data-cell-main">
                                         <div>{category.name}</div>
@@ -348,7 +432,6 @@ export function CategoryListPage() {
             <section className="folio-panel">
                 <div className="folio-panel__title">
                     <span>Transaction Categories</span>
-
                     <div className="ms-auto flex items-center gap-2">
                         <button type="button" className="folio-btn folio-btn--tonal" onClick={openAddDialog}>
                             <MdiIcon path={mdiPlus} size={18} /> Add Category
@@ -357,28 +440,23 @@ export function CategoryListPage() {
                             type="button"
                             className="folio-btn folio-btn--icon"
                             aria-label="Refresh"
-                            onClick={() => showSnackbarMessage('Category list has been updated')}
+                            onClick={() => void loadCategories()}
                         >
                             <MdiIcon path={mdiRefresh} size={22} />
                         </button>
                     </div>
                 </div>
-
                 <hr className="folio-divider" />
-
                 <div className="data-group">
                     <div className="data-group__title">Income Categories</div>
                     {renderGroup(incomeCategories)}
                 </div>
-
                 <div className="data-group">
                     <div className="data-group__title">Expense Categories</div>
                     {renderGroup(expenseCategories)}
                 </div>
             </section>
-
             {dialogOpen && <CategoryDialog initial={editingCategory} onSave={save} onCancel={() => setDialogOpen(false)} />}
-
             <ConfirmDialog request={confirmRequest} onConfirm={confirmDelete} onCancel={() => setConfirmRequest(null)} />
         </>
     );

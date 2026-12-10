@@ -1,4 +1,8 @@
-import { formatMoney } from '../demo-data';
+import { Link } from 'react-router';
+import { mdiDotsVertical, mdiListBoxOutline } from '@mdi/js';
+import { MdiIcon } from '@/app/mdi-icon';
+import { Menu } from '@/shared/components/menu';
+import { formatMoney } from '@/shared/lib/money';
 import { WidgetCard } from './widget-card';
 
 interface PeriodIncomeExpenseWidgetProps {
@@ -7,11 +11,30 @@ interface PeriodIncomeExpenseWidgetProps {
     income: number;
     expense: number;
     footer: string;
+    detailsUrl?: string;
+    editing?: boolean;
 }
 
-export function PeriodIncomeExpenseWidget({ title, icon, income, expense, footer }: PeriodIncomeExpenseWidgetProps) {
+export function PeriodIncomeExpenseWidget({ title, icon, income, expense, footer, detailsUrl, editing }: PeriodIncomeExpenseWidgetProps) {
+    const action = editing || !detailsUrl ? undefined : (
+        <Menu
+            align="end"
+            trigger={({ toggle }) => (
+                <button type="button" className="folio-nav-btn" aria-label="More" title="More" onClick={toggle}>
+                    <MdiIcon path={mdiDotsVertical} size={18} />
+                </button>
+            )}
+        >
+            {(close) => (
+                <Link to={detailsUrl} className="folio-menu__item" onClick={close}>
+                    <MdiIcon path={mdiListBoxOutline} size={18} /> View Details
+                </Link>
+            )}
+        </Menu>
+    );
+
     return (
-        <WidgetCard title={title} icon={icon} bodyClassName="flex flex-col">
+        <WidgetCard title={title} icon={icon} action={action} bodyClassName="flex flex-col">
             <div className="period-income-expense-widget__body flex flex-1 flex-col">
                 <div className="period-income-expense-widget__content">
                     <div className="period-income-expense-widget__metrics">

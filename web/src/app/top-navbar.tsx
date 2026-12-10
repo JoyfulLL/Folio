@@ -1,7 +1,9 @@
 import { Link, NavLink, useNavigate } from 'react-router';
 import { MdiIcon } from '@/app/mdi-icon';
+import { APPLICATION_LOGO_PATH } from '@/consts/asset';
+import { isEnableApplicationLock } from '@/lib/settings';
+import { clearCurrentSessionToken } from '@/lib/userstate';
 import { Menu } from '@/shared/components/menu';
-import { showSnackbarMessage } from '@/shared/components/snackbar';
 import { useThemeStore, type ThemeMode } from '@/stores/theme';
 import { useSettingsStore } from '@/stores/settings';
 import { useTransactionsStore } from '@/stores/transactions';
@@ -106,10 +108,27 @@ export function NavbarRightActions() {
     const setMode = useThemeStore((state) => state.setMode);
     const user = useAuthStore((state) => state.user);
     const logout = useAuthStore((state) => state.logout);
+    const mobilePreview = useSettingsStore((state) => state.mobilePreview);
+    const setMobilePreview = useSettingsStore((state) => state.setMobilePreview);
+    const forceDesktop = useSettingsStore((state) => state.forceDesktop);
+    const setForceDesktop = useSettingsStore((state) => state.setForceDesktop);
 
     return (
         <div className="ms-auto flex shrink-0 items-center gap-1">
-            <button type="button" className="folio-nav-btn" aria-label="Mobile interface">
+            <button
+                type="button"
+                className="folio-nav-btn"
+                aria-label={mobilePreview ? 'Exit mobile preview' : 'Mobile interface'}
+                aria-pressed={mobilePreview}
+                onClick={() => {
+                    if (forceDesktop) {
+                        setForceDesktop(false);
+                        setMobilePreview(true);
+                        return;
+                    }
+                    setMobilePreview(!mobilePreview);
+                }}
+            >
                 <MdiIcon path={mdiCellphone} size={20} />
             </button>
             <button
@@ -163,7 +182,12 @@ export function NavbarRightActions() {
                             className="folio-menu__item"
                             onClick={() => {
                                 close();
-                                showSnackbarMessage('Application lock is not available in the demo');
+                                if (isEnableApplicationLock()) {
+                                    clearCurrentSessionToken();
+                                    navigate('/unlock');
+                                } else {
+                                    navigate('/app_lock');
+                                }
                             }}
                         >
                             <MdiIcon path={mdiLockOutline} size={18} />
@@ -190,10 +214,12 @@ export function NavbarRightActions() {
 export function TopNavbar() {
     return (
         <header className="folio-navbar">
-            <Link to="/" className="folio-navbar__brand shrink-0">
-                <img src="/img/folio-192.png" alt="" className="size-7 shrink-0 rounded-md" />
-                <span className="folio-navbar__title">Folio</span>
-            </Link>
+            <div className="folio-navbar__brand-area">
+                <Link to="/" className="app-logo folio-navbar__brand shrink-0">
+                    <img src={APPLICATION_LOGO_PATH} alt="" className="main-logo shrink-0 rounded-md" />
+                    <span className="app-title">Folio</span>
+                </Link>
+            </div>
 
             <NavIconLinks />
 

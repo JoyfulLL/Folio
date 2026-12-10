@@ -1,10 +1,12 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
+import { useNavigate } from 'react-router';
 import type { EChartsCoreOption } from 'echarts/core';
 import { mdiCalendarMonthOutline } from '@mdi/js';
 import { useThemeStore } from '@/stores/theme';
 import { EChart } from '@/shared/components/echart';
 import { getHeatmapColors, getHeatmapLevelThresholds, getHeatmapVisualMapPieces } from '@/core/chart';
-import { TODAY, buildHeatmapData, formatDay, formatMoney } from '../demo-data';
+import { formatMoney } from '@/shared/lib/money';
+import { TODAY, dayTransactionListUrl, formatDay, useHeatmapPoints } from '../overview-data';
 import { WidgetCard } from './widget-card';
 
 const DAY_NAMES = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
@@ -16,11 +18,13 @@ const longDateFormatter = new Intl.DateTimeFormat('en-US', {
 });
 
 export function TransactionCalendarHeatmapWidget() {
+    const navigate = useNavigate();
     const mode = useThemeStore((state) => state.mode);
     const isDark = mode === 'dark' || (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    const { data: heatmapData, loading } = useHeatmapPoints(12);
 
     const option = useMemo<EChartsCoreOption>(() => {
-        const points = buildHeatmapData(12).filter((point) => point.value > 0);
+        const points = heatmapData ?? [];
         const data: [string, number][] = points.map((point) => [point.date, point.value]);
         const thresholds = getHeatmapLevelThresholds(points.map((point) => point.value));
         const colors = getHeatmapColors(isDark);
@@ -97,7 +101,14 @@ export function TransactionCalendarHeatmapWidget() {
                 },
             ],
         };
-    }, [isDark]);
+    }, [isDark, heatmapData]);
+
+    const handleClick = useCallback((params: unknown) => {
+        const dataItem = (params as { data?: [string, number] }).data;
+        if (dataItem?.[0]) {
+            navigate(dayTransactionListUrl(dataItem[0]));
+        }
+    }, [navigate]);
 
     return (
         <WidgetCard
@@ -106,7 +117,11 @@ export function TransactionCalendarHeatmapWidget() {
             className="overview-widget--flush-body"
             bodyClassName="transaction-calendar-heatmap-body"
         >
-            <EChart option={option} className="h-full w-full transaction-calendar-heatmap-chart" />
+            {loading && !heatmapData ? (
+                <div className="overview-widget__empty"><span>Loading…</span></div>
+            ) : (
+                <EChart option={option} className="h-full w-full transaction-calendar-heatmap-chart" onClick={handleClick} />
+            )}
         </WidgetCard>
     );
 }

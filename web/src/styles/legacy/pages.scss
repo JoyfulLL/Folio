@@ -151,6 +151,46 @@
     opacity: var(--v-disabled-opacity);
 }
 
+/* Single bordered control for the date + time pair so it keeps the same
+   footprint as other fields in the two-column dialog grid. */
+.folio-datetime-input {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    min-height: 36px;
+    align-items: center;
+    padding: 0 4px;
+    border: 1px solid rgba(var(--ebk-border), 0.16);
+    border-radius: var(--ebk-radius-md);
+    background-color: var(--ebk-glass-veil);
+    box-shadow: inset 0 1px 0 var(--ebk-glass-highlight-soft);
+    font-size: 0.8125rem;
+}
+
+.folio-datetime-input input {
+    flex: 1 1 0;
+    width: 100%;
+    min-width: 0;
+    padding: 0 3px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    outline: none;
+}
+
+.folio-datetime-input input[type='date'] {
+    flex-grow: 1.25;
+}
+
+.folio-datetime-input input[type='time'] {
+    min-inline-size: 76px;
+}
+
+.folio-datetime-input input + input {
+    border-inline-start: 1px solid rgba(var(--ebk-border), 0.12);
+}
+
 /* Sidebar widget blocks -------------------------------------------- */
 .folio-nav-block {
     padding: 0 12px;
@@ -244,6 +284,10 @@
 
 .folio-table tbody tr:hover > td {
     background: rgba(var(--v-theme-primary), 0.035);
+}
+
+.folio-table__row--clickable {
+    cursor: pointer;
 }
 
 .folio-table tr.folio-table__day > td {
@@ -372,6 +416,13 @@
     inset-inline-end: 0;
 }
 
+.folio-menu__panel--fixed {
+    z-index: 1300;
+    max-height: min(60vh, 360px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
 .folio-menu__item {
     display: flex;
     width: 100%;
@@ -394,6 +445,190 @@
 .folio-menu__item--active {
     color: rgb(var(--v-theme-primary));
     font-weight: 600;
+}
+
+.folio-menu__item--indented {
+    padding-inline-start: 32px;
+}
+
+.folio-filter-menu {
+    width: min(320px, calc(100vw - 32px));
+    max-height: min(70vh, 480px);
+}
+
+.folio-category-picker__panel {
+    width: min(620px, calc(100vw - 32px));
+    max-height: min(520px, calc(100vh - 32px));
+    padding: 10px;
+}
+
+/* Generic enum picker shares the category picker's inner styles. */
+.folio-choice-picker__panel {
+    width: min(360px, calc(100vw - 32px));
+    max-height: min(420px, calc(100vh - 32px));
+    padding: 10px;
+}
+
+/* Tag picker stays inside the transaction form on desktop. ---------- */
+.folio-tag-picker__panel {
+    width: min(360px, calc(100vw - 16px));
+}
+
+.folio-tag-picker .folio-category-picker__column {
+    max-height: min(280px, 40vh);
+}
+
+.folio-tag-picker__add {
+    color: rgb(var(--v-theme-primary));
+    font-weight: 600;
+}
+
+.folio-tag-picker__clear {
+    width: 100%;
+    padding: 7px 10px;
+    border: 0;
+    border-radius: var(--ebk-radius-sm);
+    background: transparent;
+    color: rgba(var(--v-theme-on-surface), 0.65);
+    font-size: 0.8125rem;
+    text-align: start;
+    cursor: pointer;
+}
+
+.folio-tag-picker__clear:hover {
+    background: rgba(var(--v-theme-on-surface), 0.06);
+}
+
+.folio-category-picker__columns.folio-category-picker__columns--single {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+/* Single-column select pickers: the panel is the only visible box, so the
+   inner column must not add a second border/frame around the options. */
+.folio-category-picker__columns--single .folio-category-picker__column {
+    max-height: none;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    overflow: visible;
+}
+
+.folio-category-picker {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.folio-category-picker__search {
+    display: flex;
+    min-height: 38px;
+    align-items: center;
+    gap: 8px;
+    padding: 0 10px;
+    border: 1px solid rgba(var(--ebk-border), 0.16);
+    border-radius: var(--ebk-radius-md);
+    background: rgba(var(--ebk-surface-raised), 0.9);
+    color: rgba(var(--v-theme-on-surface), 0.6);
+}
+
+.folio-category-picker__search input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: rgba(var(--v-theme-on-surface), 0.9);
+    font-size: 0.875rem;
+}
+
+.folio-category-picker__columns {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    min-height: 0;
+}
+
+.folio-category-picker__column {
+    max-height: min(340px, 46vh);
+    padding: 4px;
+    border: 1px solid rgba(var(--ebk-border), 0.12);
+    border-radius: var(--ebk-radius-md);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.folio-category-picker__item {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 10px;
+    border: 0;
+    border-radius: var(--ebk-radius-sm);
+    background: transparent;
+    color: rgba(var(--v-theme-on-surface), 0.85);
+    font-size: 0.875rem;
+    text-align: start;
+    cursor: pointer;
+}
+
+.folio-category-picker__item:hover {
+    background: rgba(var(--v-theme-primary), 0.08);
+}
+
+.folio-category-picker__item--active {
+    background: rgba(var(--v-theme-primary), 0.12);
+    color: rgb(var(--v-theme-primary));
+    font-weight: 600;
+}
+
+.folio-category-picker__empty {
+    padding: 16px;
+    color: rgba(var(--v-theme-on-surface), 0.6);
+    font-size: 0.875rem;
+    text-align: center;
+}
+
+/* Insights Explorer ------------------------------------------------ */
+.explorer-controls {
+    min-height: 62px;
+}
+
+.explorer-control {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 150px;
+
+    > span {
+        color: rgba(var(--v-theme-on-surface), 0.6);
+        font-size: 0.75rem;
+    }
+
+    .folio-select {
+        min-width: 150px;
+    }
+}
+
+.explorer-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    font-size: 0.8125rem;
+}
+
+.explorer-legend__item {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: rgba(var(--v-theme-on-surface), 0.78);
+}
+
+.explorer-legend__swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 9999px;
 }
 
 /* Statistics ------------------------------------------------------- */
@@ -509,14 +744,62 @@
 .folio-account-card__toolbar .folio-btn {
     min-height: 32px;
     padding: 0 12px;
-    border-color: transparent;
+    border-color: rgba(var(--v-theme-on-surface), 0.06);
+    background-color: rgba(var(--v-theme-on-surface), 0.07);
+    background-image: none;
+    box-shadow: none;
+    color: rgba(var(--v-theme-on-surface), 0.9);
     font-size: 0.8125rem;
+}
+
+.folio-account-card__toolbar .folio-btn:hover {
+    background-color: rgba(var(--v-theme-on-surface), 0.12);
+    border-color: rgba(var(--v-theme-on-surface), 0.12);
+}
+
+.folio-account-card__toolbar .hover-display {
+    display: none;
+}
+
+.folio-account-card:hover .hover-display,
+.folio-account-card__toolbar:focus-within .hover-display {
+    display: inline-flex;
 }
 
 .folio-account-card__balance {
     margin-inline-start: auto;
     font-size: 1.25rem;
     white-space: nowrap;
+}
+
+.folio-account-card__repaid {
+    font-size: 0.8rem;
+    color: rgb(var(--v-theme-primary));
+}
+
+.folio-account-card__drag {
+    cursor: grab;
+    opacity: 0.5;
+}
+
+.folio-account-card__drag.is-disabled {
+    cursor: default;
+    opacity: 0.2;
+}
+
+.folio-account-subaccounts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 12px;
+}
+
+.folio-account-subaccounts .folio-btn {
+    min-height: 30px;
+    padding: 0 12px;
+    gap: 6px;
+    border-radius: 9999px;
+    font-size: 0.8125rem;
 }
 
 .folio-icon-badge {
@@ -539,9 +822,24 @@
 .folio-pagination {
     display: flex;
     align-items: center;
-    justify-content: flex-end;
+    justify-content: center;
     gap: 4px;
     padding: 10px 10px 14px;
+}
+
+.folio-pagination .folio-btn--icon {
+    width: auto;
+    min-width: 36px;
+    padding: 0 8px;
+}
+
+.folio-pagination__ellipsis {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    color: rgba(var(--v-theme-on-surface), 0.6);
+    user-select: none;
 }
 
 /* Inputs (standalone) ---------------------------------------------- */
@@ -612,20 +910,63 @@
     align-items: stretch;
 }
 
-.folio-btn-group > :not(:last-child) {
+.folio-btn-group > :not(:last-child),
+.folio-btn-group > .folio-menu:not(:last-child) > .folio-btn {
     border-start-end-radius: 0;
     border-end-end-radius: 0;
 }
 
-.folio-btn-group > :not(:first-child) {
+.folio-btn-group > :not(:first-child),
+.folio-btn-group > .folio-menu:not(:first-child) > .folio-btn {
     border-start-start-radius: 0;
     border-end-start-radius: 0;
     border-inline-start: 1px solid rgba(var(--v-theme-on-primary), 0.35);
     margin-inline-start: -1px;
 }
 
-.folio-btn-group > .folio-btn--split {
+.folio-btn-group > .folio-btn--split,
+.folio-btn-group > .folio-menu > .folio-btn--split {
     padding-inline: 8px;
+}
+
+/* Period switcher ----------------------------------------------------- */
+.folio-period-switcher {
+    display: inline-flex;
+    align-items: stretch;
+    overflow: hidden;
+    border: 1px solid rgba(var(--ebk-border), 0.22);
+    border-radius: 10px;
+    background: var(--ebk-glass-veil);
+}
+
+.folio-period-switcher > .folio-btn,
+.folio-period-switcher > .folio-menu > .folio-btn {
+    min-height: 36px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    background-image: none;
+    box-shadow: none;
+}
+
+.folio-period-switcher > .folio-btn--icon {
+    width: 40px;
+    padding-inline: 0;
+}
+
+.folio-period-switcher > .folio-menu > .folio-btn {
+    min-width: 132px;
+    padding-inline: 14px;
+}
+
+.folio-period-switcher > .folio-menu:not(:first-child) > .folio-btn,
+.folio-period-switcher > .folio-btn:last-child {
+    box-shadow: inset 1px 0 0 rgba(var(--ebk-border), 0.18);
+}
+
+.folio-period-switcher > .folio-btn:hover:not(:disabled),
+.folio-period-switcher > .folio-menu > .folio-btn:hover {
+    background: rgba(var(--v-theme-on-surface), 0.06);
 }
 
 /* Switch ------------------------------------------------------------ */
@@ -823,14 +1164,14 @@
     flex-direction: column;
     border: 1px solid rgba(var(--ebk-border), 0.1);
     border-radius: var(--ebk-radius-xl);
-    background: rgba(var(--ebk-surface), 0.88);
+    background: rgb(var(--v-theme-surface));
     -webkit-backdrop-filter: blur(24px) saturate(150%);
     backdrop-filter: blur(24px) saturate(150%);
     box-shadow: var(--ebk-shadow-lg);
 }
 
 .dark .folio-dialog {
-    background: rgba(var(--ebk-surface), 0.9);
+    background: rgb(var(--v-theme-surface));
 }
 
 .folio-dialog__header {
@@ -852,6 +1193,24 @@
     display: flex;
     min-height: 0;
     flex: 1 1 auto;
+}
+
+.folio-dialog__fieldset {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.folio-dialog__fieldset:disabled input,
+.folio-dialog__fieldset:disabled textarea,
+.folio-dialog__fieldset:disabled select,
+.folio-dialog__fieldset:disabled button {
+    color: rgba(var(--v-theme-on-surface), 0.9);
+    opacity: 1;
+    cursor: default;
 }
 
 .folio-dialog__side {
@@ -940,14 +1299,49 @@
 }
 
 .folio-amount-input {
+    display: flex;
     width: 100%;
+    align-items: center;
+    gap: 6px;
     padding-block: 4px;
 }
 
 .folio-amount-input input {
+    width: 100%;
+    min-width: 0;
+    flex: 1 1 auto;
     font-size: 1.375rem;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
+}
+
+.folio-amount-input--formula input {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 1.125rem;
+}
+
+.folio-amount-input__action {
+    display: inline-flex;
+    width: 32px;
+    height: 32px;
+    flex: 0 0 32px;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: rgba(var(--v-theme-on-surface), 0.6);
+    cursor: pointer;
+    transition: background-color var(--ebk-transition-fast), color var(--ebk-transition-fast);
+}
+
+.folio-amount-input__action:hover {
+    background: rgba(var(--v-theme-on-surface), 0.06);
+    color: rgb(var(--v-theme-primary));
+}
+
+.folio-amount-input__action--confirm {
+    color: rgb(var(--v-theme-primary));
 }
 
 .folio-amount-input__currency {
@@ -968,6 +1362,43 @@
     color: rgb(var(--v-theme-primary));
 }
 
+.folio-detail-summary {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 4px 0 14px;
+    border-block-end: 1px solid rgba(var(--ebk-border), 0.08);
+}
+
+.folio-detail-list {
+    display: flex;
+    flex-direction: column;
+    padding-block: 6px;
+}
+
+.folio-detail-row {
+    display: flex;
+    gap: 16px;
+    padding: 9px 0;
+    border-block-end: 1px solid rgba(var(--ebk-border), 0.06);
+    font-size: 0.875rem;
+}
+
+.folio-detail-row:last-child {
+    border-block-end: 0;
+}
+
+.folio-detail-row__label {
+    flex: 0 0 140px;
+    color: rgba(var(--v-theme-on-surface), 0.6);
+}
+
+.folio-detail-row__value {
+    min-width: 0;
+    flex: 1;
+    overflow-wrap: anywhere;
+}
+
 .folio-dialog__footer {
     display: flex;
     flex: 0 0 auto;
@@ -978,16 +1409,12 @@
     border-block-start: 1px solid rgba(var(--ebk-border), 0.08);
 }
 
+.folio-dialog__map,
 .folio-dialog__map-placeholder {
-    display: flex;
-    min-height: 320px;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
+    height: 360px;
+    overflow: hidden;
     border-radius: var(--ebk-radius-lg);
     background: rgba(var(--v-theme-on-surface), 0.04);
-    color: rgba(var(--v-theme-on-surface), 0.6);
 }
 
 .transaction-pictures {
@@ -1012,6 +1439,11 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
+}
+
+.transaction-picture__placeholder {
+    color: rgba(var(--v-theme-on-surface), 0.45);
+    font-size: 0.8125rem;
 }
 
 .transaction-picture--add {
@@ -1046,4 +1478,50 @@
 
 .transaction-picture:hover .transaction-picture__remove {
     opacity: 1;
+}
+
+.transaction-picture__thumb {
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+}
+
+.transaction-picture__thumb img {
+    display: block;
+}
+
+.transaction-picture__control {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.35);
+    color: #fff;
+    opacity: 0;
+    transition: opacity var(--ebk-transition-fast);
+}
+
+.transaction-picture__thumb:hover .transaction-picture__control,
+.transaction-picture__control:has(.transaction-picture__spinner) {
+    opacity: 1;
+}
+
+.transaction-picture__spinner {
+    animation: transaction-picture-spin 1s linear infinite;
+}
+
+@keyframes transaction-picture-spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
+
+.transaction-pictures--busy {
+    pointer-events: none;
+    opacity: 0.75;
 }

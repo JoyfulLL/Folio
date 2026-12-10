@@ -3,15 +3,20 @@ import { MdiIcon } from '@/app/mdi-icon';
 import { Menu } from '@/shared/components/menu';
 import { showSnackbarMessage } from '@/shared/components/snackbar';
 import { SettingCard, SettingRow, SettingSelect } from '@/features/settings/settings-controls';
+import { AccountSelect } from '@/features/transactions/account-select';
 import { ApiError } from '@/api/client';
 import { listAccounts } from '@/api/accounts';
-import { getUserProfile, updateUserProfile, type UserProfileUpdateRequest } from '@/api/users';
+import { removeAvatar as removeAvatarRequest, updateAvatar as updateAvatarRequest, getUserProfile, updateUserProfile, type UserProfileUpdateRequest } from '@/api/users';
+import { resolveBackendAssetUrl } from '@/lib/web';
+import { deleteUserAvatarCacheEntry } from '@/lib/cache';
+import { SUPPORTED_IMAGE_EXTENSIONS } from '@/consts/file';
 import type { AccountInfoResponse, UserProfileResponse } from '@/api/types';
 import { useAuthStore } from '@/stores/auth';
 import {
     mdiAccount,
     mdiAccountEditOutline,
     mdiCheckCircleOutline,
+    mdiCloseCircleOutline,
 } from '@mdi/js';
 
 interface ProfileForm {
@@ -321,7 +326,7 @@ function resolveAvatarUrl(profile: UserProfileResponse): string | null {
         }
     }
 
-    return avatar;
+    return resolveBackendAssetUrl(avatar);
 }
 
 export function UserBasicSettingPage() {
@@ -329,12 +334,21 @@ export function UserBasicSettingPage() {
     const [savedProfile, setSavedProfile] = useState<ProfileForm>({ ...INITIAL_PROFILE });
     const [accounts, setAccounts] = useState<AccountInfoResponse[]>([]);
     const [username, setUsername] = useState('');
-    const [emailVerified, setEmailVerified] = useState(true);
+    const [emailVerified, setEmailVerified] = useState(
+        () => useAuthStore.getState().user?.emailVerified ?? false,
+    );
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [loadError, setLoadError] = useState('');
     const [avatar, setAvatar] = useState<string | null>(null);
     const avatarInputRef = useRef<HTMLInputElement>(null);
+    const [savingAvatar, setSavingAvatar] = useState(false);
+
+    function applyAvatarProfile(response: UserProfileResponse): void {
+        setAvatar(resolveAvatarUrl(response));
+
+        useAuthStore.getState().refreshProfile().catch(() => undefined);
+    }
 
     useEffect(() => {
         let cancelled = false;
@@ -369,7 +383,7 @@ export function UserBasicSettingPage() {
                 if (user) {
                     setUsername(user.username);
                     setEmailVerified(user.emailVerified);
-                    setAvatar(user.avatar || null);
+                    setAvatar(user.avatar ? resolveBackendAssetUrl(user.avatar) : null);
                 }
 
                 setLoadError(error instanceof ApiError ? error.errorMessage : 'Failed to load profile');
@@ -419,24 +433,56 @@ export function UserBasicSettingPage() {
         setProfile({ ...savedProfile });
     }
 
-    function updateAvatar(event: React.ChangeEvent<HTMLInputElement>): void {
+    async function updateAvatar(event: React.ChangeEvent<HTMLInputElement>): Promise<void> {
         const file = event.target.files?.[0];
-        if (file) {
-            setAvatar(URL.createObjectURL(file));
-            showSnackbarMessage('Your avatar has been successfully updated');
-        }
         event.target.value = '';
+        if (!file || savingAvatar) {
+            return;
+        }
+
+        setSavingAvatar(true);
+        try {
+            const previousAvatar = avatar;
+            const response = await updateAvatarRequest(file);
+
+            if (previousAvatar) {
+                deleteUserAvatarCacheEntry(previousAvatar).catch(() => undefined);
+            }
+
+            applyAvatarProfile(response);
+            showSnackbarMessage('Your avatar has been successfully updated');
+        } catch (error) {
+            showSnackbarMessage(error instanceof ApiError ? error.errorMessage : 'Unable to update user avatar');
+        } finally {
+            setSavingAvatar(false);
+        }
     }
 
-    function removeAvatar(): void {
-        setAvatar(null);
-        showSnackbarMessage('Your profile has been successfully updated');
-    }
+    async function removeAvatar(): Promise<void> {
+        if (savingAvatar || !avatar) {
+            return;
+        }
+        if (!window.confirm('Are you sure you want to remove avatar?')) {
+            return;
+        }
 
-    const accountOptions = [
-        { value: '0', label: 'None' },
-        ...accounts.map((account) => ({ value: account.id, label: account.name })),
-    ];
+        setSavingAvatar(true);
+        try {
+            const previousAvatar = avatar;
+            const response = await removeAvatarRequest();
+
+            if (previousAvatar) {
+                deleteUserAvatarCacheEntry(previousAvatar).catch(() => undefined);
+            }
+
+            applyAvatarProfile(response);
+            showSnackbarMessage('Your avatar has been successfully removed');
+        } catch (error) {
+            showSnackbarMessage(error instanceof ApiError ? error.errorMessage : 'Unable to remove user avatar');
+        } finally {
+            setSavingAvatar(false);
+        }
+    }
 
     return (
         <SettingCard title="Basic Settings">
@@ -483,7 +529,7 @@ export function UserBasicSettingPage() {
                                 disabled={!avatar}
                                 onClick={() => {
                                     close();
-                                    removeAvatar();
+                                    void removeAvatar();
                                 }}
                             >
                                 Remove Avatar
@@ -498,7 +544,11 @@ export function UserBasicSettingPage() {
                         <span>{username || '—'}</span>
                     </div>
                     <div className="flex items-center gap-2 text-body-large">
-                        <MdiIcon path={mdiCheckCircleOutline} size={18} className="text-income" />
+                        <MdiIcon
+                            path={emailVerified ? mdiCheckCircleOutline : mdiCloseCircleOutline}
+                            size={18}
+                            className={emailVerified ? 'text-income' : 'text-expense'}
+                        />
                         <span>{emailVerified ? 'Email address is verified' : 'Email address is not verified'}</span>
                     </div>
                 </div>
@@ -530,11 +580,14 @@ export function UserBasicSettingPage() {
                     />
                 </SettingRow>
                 <SettingRow label="Default Account" controlWidth="24rem">
-                    <SettingSelect
+                    <AccountSelect
+                        accounts={accounts}
                         value={profile.defaultAccount}
-                        options={accountOptions}
+                        onChange={(value) => setField('defaultAccount', value || '0')}
+                        label="Default Account"
                         disabled={loading}
-                        onChange={(value) => setField('defaultAccount', value)}
+                        allowNone
+                        noneLabel="None"
                     />
                 </SettingRow>
                 <SettingRow label="Use Last Reconciled Time" controlWidth="24rem">
@@ -754,7 +807,7 @@ export function UserBasicSettingPage() {
                 </button>
             </div>
 
-            <input ref={avatarInputRef} type="file" accept="image/*" className="hidden" onChange={updateAvatar} />
+            <input ref={avatarInputRef} type="file" accept={SUPPORTED_IMAGE_EXTENSIONS} className="hidden" onChange={(event) => void updateAvatar(event)} />
         </SettingCard>
     );
 }
