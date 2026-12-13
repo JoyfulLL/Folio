@@ -21,6 +21,8 @@ import type { AccountInfoResponse } from '@/api/types';
 import { countCents, formatMoney, sumCents } from '@/shared/lib/money';
 import { useSettingsStore } from '@/stores/settings';
 import { useAuthStore } from '@/stores/auth';
+import { calculateAccountSummaryTotals, useExchangeRateMap } from '@/lib/account-balance-summary';
+import { getAccountDisplayBalance, sumAccountDisplayBalances } from '@/lib/account-display-balance';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { ACCOUNT_CATEGORIES, categoryIdForBackendCategory } from '@/features/accounts/account-categories';
 import { AccountDialog } from './account-dialog';
@@ -133,24 +135,23 @@ export function AccountListPage() {
         void loadAccounts();
     }, [loadAccounts]);
 
-    const countedAccounts = useMemo(
-        () => accounts.filter((account) => !excludedAccountIds.includes(account.id)),
-        [accounts, excludedAccountIds],
-    );
-
     const activeCategory = ACCOUNT_CATEGORIES.find((category) => category.id === activeCategoryId) ?? ACCOUNT_CATEGORIES[0];
     const accountsInCategory = useMemo(
         () => accounts.filter((account) => categoryIdForBackendCategory(account.category) === activeCategory.id),
         [accounts, activeCategory.id],
     );
-    const totalAssets = sumCents(countedAccounts.filter((account) => account.isAsset).map((account) => account.balance));
-    const totalLiabilities = -sumCents(countedAccounts.filter((account) => account.isLiability).map((account) => account.balance));
-    const categoryTotal = sumCents(accountsInCategory.map((account) => account.balance));
-    const categoryDisplayTotal = activeCategory.isLiability ? Math.abs(categoryTotal) : categoryTotal;
+    const rateMap = useExchangeRateMap();
+    const defaultCurrency = useAuthStore((state) => state.user?.defaultCurrency ?? 'USD');
+    const summary = calculateAccountSummaryTotals(accounts, rateMap, defaultCurrency, new Set(excludedAccountIds));
+    const totalAssets = summary.totalAssets;
+    const totalLiabilities = summary.totalLiabilities;
+    const categoryTotal = sumAccountDisplayBalances(accountsInCategory, rateMap, defaultCurrency, { showHiddenSubAccounts: showHidden });
+    const categoryDisplayTotal = categoryTotal.amountCents;
     const availableCredit = sumCents(
         accountsInCategory.map((account) => {
             const limit = countCents(account.creditCardLimit ?? 0);
-            return limit > 0 ? Math.max(0, limit - Math.abs(countCents(account.balance))) : 0;
+            const used = getAccountDisplayBalance(account, rateMap, defaultCurrency)?.amountCents ?? 0;
+            return limit > 0 ? Math.max(0, limit - used) : 0;
         }),
     );
 
@@ -309,8 +310,7 @@ export function AccountListPage() {
                 if (preferences.hideCategoriesWithoutAccounts && categoryAccounts.length === 0) {
                     return null;
                 }
-                const balance = sumCents(categoryAccounts.map((account) => account.balance));
-                const display = category.isLiability ? Math.abs(balance) : balance;
+                const display = sumAccountDisplayBalances(categoryAccounts, rateMap, defaultCurrency, { showHiddenSubAccounts: showHidden }).amountCents;
                 return (
                     <li key={category.id} className="nav-link">
                         <a
@@ -438,27 +438,23 @@ export function AccountListPage() {
                             account.type === MULTI_SUB_ACCOUNTS &&
                             account.category !== CREDIT_CARD_CATEGORY &&
                             (account.subAccounts?.length ?? 0) >= 2;
-                        const displayBalance = countCents(displayAccount.balance);
-                        const shownBalance = activeCategory.isLiability ? Math.abs(displayBalance) : displayBalance;
+                        const displayBalanceResult = getAccountDisplayBalance(account, rateMap, defaultCurrency, {
+                            selectedSubAccountId: activeSubAccount[account.id],
+                            showHiddenSubAccounts: showHidden,
+                        });
+                        const displayBalance = displayBalanceResult?.amountCents ?? 0;
+                        const displayCurrency = displayBalanceResult?.currency ?? account.currency;
+                        const shownBalance = displayBalance;
                         const creditLimit = countCents(displayAccount.creditCardLimit ?? 0);
                         const accountAvailableCredit =
                             displayAccount.category === CREDIT_CARD_CATEGORY && creditLimit > 0
-                                ? Math.max(0, creditLimit - Math.abs(displayBalance))
+                                ? Math.max(0, creditLimit - displayBalance)
                                 : 0;
                         const repaymentStatus = displayAccount.creditCardRepaymentStatus;
                         const showRepayment =
                             (canMarkCreditCardRepayment(displayAccount) && !repaymentStatus?.paid) ||
                             isCreditCardRepaymentManuallyPaid(displayAccount);
-                        const currencyLabel =
-                            account.type === MULTI_SUB_ACCOUNTS && !selectedSub
-                                ? Array.from(
-                                      new Set(
-                                          (account.subAccounts ?? [])
-                                              .filter((sub) => showHidden || !sub.hidden)
-                                              .map((sub) => sub.currency),
-                                      ),
-                                  ).join('/') || account.currency
-                                : displayAccount.currency;
+                        const currencyLabel = displayCurrency;
                         const index = accounts.findIndex((item) => item.id === account.id);
                         return (
                             <article
@@ -693,16 +689,16 @@ export function AccountListPage() {
                                         {displayAccount.category === CREDIT_CARD_CATEGORY ? (
                                             <>
                                                 <span className="me-3 text-body-medium text-medium-emphasis">Outstanding Balance</span>
-                                                {mask(formatMoney(Math.abs(displayBalance), displayAccount.currency))}
+                                                {mask(formatMoney(displayBalance, displayCurrency))}
                                                 {accountAvailableCredit > 0 && (
                                                     <>
                                                         <span className="mx-3 text-body-medium text-medium-emphasis">Available Credit</span>
-                                                        {mask(formatMoney(accountAvailableCredit, displayAccount.currency))}
+                                                        {mask(formatMoney(accountAvailableCredit, displayCurrency))}
                                                     </>
                                                 )}
                                             </>
                                         ) : (
-                                            mask(formatMoney(shownBalance, displayAccount.currency))
+                                            mask(formatMoney(shownBalance, displayCurrency))
                                         )}
                                     </span>
                                 </div>

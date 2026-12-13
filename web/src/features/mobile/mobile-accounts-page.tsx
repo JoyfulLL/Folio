@@ -13,9 +13,11 @@ import {
 } from '@/api/accounts';
 import type { AccountInfoResponse } from '@/api/types';
 import { ItemIcon } from '@/components/base/item-icon';
-import { countCents, formatMoney, sumCents } from '@/shared/lib/money';
+import { formatMoney } from '@/shared/lib/money';
 import { useSettingsStore } from '@/stores/settings';
 import { useAuthStore } from '@/stores/auth';
+import { calculateAccountSummaryTotals, useExchangeRateMap } from '@/lib/account-balance-summary';
+import { getAccountDisplayBalance, sumAccountDisplayBalances } from '@/lib/account-display-balance';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { ACCOUNT_CATEGORIES, categoryIdForBackendCategory } from '@/features/accounts/account-categories';
 import { ConfirmDeleteAccountDialog } from '@/features/accounts/account-action-dialogs';
@@ -81,9 +83,11 @@ export function MobileAccountsPage() {
         void loadAccounts();
     }, [loadAccounts]);
 
-    const counted = useMemo(() => accounts.filter((account) => !excluded.includes(account.id)), [accounts, excluded]);
-    const totalAssets = sumCents(counted.filter((account) => account.isAsset).map((account) => account.balance));
-    const totalLiabilities = -sumCents(counted.filter((account) => account.isLiability).map((account) => account.balance));
+    const rateMap = useExchangeRateMap();
+    const defaultCurrency = useAuthStore((state) => state.user?.defaultCurrency ?? 'USD');
+    const summary = calculateAccountSummaryTotals(accounts, rateMap, defaultCurrency, new Set(excluded));
+    const totalAssets = summary.totalAssets;
+    const totalLiabilities = summary.totalLiabilities;
     const mask = (value: string) => (showBalance ? value : '••••••');
 
     const groups = useMemo(() => ACCOUNT_CATEGORIES.map((category) => ({
@@ -203,8 +207,7 @@ export function MobileAccountsPage() {
                 {!loading && groups.length === 0 && <div className="mobile-empty">No available account</div>}
 
                 {!loading && groups.map(({ category, accounts: groupAccounts }) => {
-                    const total = sumCents(groupAccounts.map((account) => account.balance));
-                    const display = category.isLiability ? Math.abs(total) : total;
+                    const display = sumAccountDisplayBalances(groupAccounts, rateMap, defaultCurrency).amountCents;
                     return (
                         <MobileListGroup
                             key={category.id}
@@ -216,8 +219,9 @@ export function MobileAccountsPage() {
                             }
                         >
                             {groupAccounts.map((account) => {
-                                const balance = countCents(account.balance);
-                                const value = category.isLiability ? Math.abs(balance) : balance;
+                                const displayBalance = getAccountDisplayBalance(account, rateMap, defaultCurrency);
+                                const value = displayBalance?.amountCents ?? 0;
+                                const displayCurrency = displayBalance?.currency ?? account.currency;
                                 const isRepaid = account.creditCardRepaymentStatus?.paid;
                                 const isManualPaid = isCreditCardRepaymentManuallyPaid(account);
                                 const showRepayment =
@@ -237,7 +241,7 @@ export function MobileAccountsPage() {
                                                 {account.comment && <small>{account.comment}</small>}
                                                 {isRepaid && <small className="mobile-account-row__repaid">Repaid</small>}
                                             </span>
-                                            <span className="mobile-account-row__balance">{mask(formatMoney(value, account.currency))}</span>
+                                            <span className="mobile-account-row__balance">{mask(formatMoney(value, displayCurrency))}</span>
                                         </button>
                                         <button
                                             type="button"

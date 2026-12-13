@@ -7,9 +7,14 @@ import { showSnackbarMessage } from '@/shared/components/snackbar';
 import { cn } from '@/shared/lib/utils';
 import { listAccounts } from '@/api/accounts';
 import type { AccountInfoResponse } from '@/api/types';
+import type { BigDecimal } from '@/core/numeral.ts';
 import { countCents, formatMoney, sumCents } from '@/shared/lib/money';
 import { ACCOUNT_CATEGORIES, categoryIdForBackendCategory } from './account-categories';
 import { useAppPreferences } from '@/lib/app-preferences';
+import { calculateAccountSummaryTotals, useExchangeRateMap } from '@/lib/account-balance-summary';
+import { getAccountDisplayBalance, sumAccountDisplayBalances } from '@/lib/account-display-balance';
+import { useCreditCardCycleAmounts } from './credit-card-cycle-data';
+import { useAuthStore } from '@/stores/auth';
 import { mdiEyeOffOutline, mdiEyeOutline, mdiListBoxOutline, mdiRefresh } from '@mdi/js';
 
 const CREDIT_CARD_CATEGORY = 3;
@@ -51,14 +56,120 @@ export function LiabilitiesPage() {
     }, [load]);
 
     const liabilities = useMemo(() => accounts.filter((account) => account.isLiability), [accounts]);
-    const totalLiabilities = -sumCents(liabilities.map((account) => account.balance));
-    const totalAssets = sumCents(accounts.filter((account) => account.isAsset).map((account) => account.balance));
+    const rateMap = useExchangeRateMap();
+    const defaultCurrency = useAuthStore((state) => state.user?.defaultCurrency ?? 'USD');
+    const summary = calculateAccountSummaryTotals(accounts, rateMap, defaultCurrency, new Set<string>());
+    const totalLiabilities = summary.totalLiabilities;
+    const totalAssets = summary.totalAssets;
     const availableCredit = sumCents(
         liabilities.map((account) => {
             const limit = countCents(account.creditCardLimit ?? 0);
-            return limit > 0 ? Math.max(0, limit - Math.abs(countCents(account.balance))) : 0;
+            const used = getAccountDisplayBalance(account, rateMap, defaultCurrency)?.amountCents ?? 0;
+            return limit > 0 ? Math.max(0, limit - used) : 0;
         }),
     );
+
+    const cycle = useCreditCardCycleAmounts(accounts);
+    const hasPreviousCycleAmounts = Object.keys(cycle.previousCycleAmounts).length > 0;
+    const hasCurrentCycleAmounts = Object.keys(cycle.currentCycleAmounts).length > 0;
+
+    function convertCycleAmount(amountText: string, currency: string): number | null {
+        if (currency === defaultCurrency) {
+            return Number(amountText);
+        }
+
+        const fromRate = rateMap.get(currency);
+        const toRate = rateMap.get(defaultCurrency);
+
+        if (!fromRate || !toRate) {
+            return null;
+        }
+
+        return Number(amountText) * toRate / fromRate;
+    }
+
+    function getCycleAmount(amounts: Record<string, BigDecimal>, account: AccountInfoResponse, selectedSubId: string | undefined): { amountText: string; currency: string } | null {
+        if (selectedSubId && account.subAccounts) {
+            const subAccount = account.subAccounts.find((sub) => sub.id === selectedSubId);
+
+            if (!subAccount || !amounts[subAccount.id]) {
+                return null;
+            }
+
+            return { amountText: amounts[subAccount.id].toString(), currency: subAccount.currency };
+        }
+
+        if (account.type === MULTI_SUB_ACCOUNTS) {
+            let total = 0;
+
+            for (const subAccount of account.subAccounts ?? []) {
+                const subAmount = amounts[subAccount.id];
+
+                if (!subAmount) {
+                    continue;
+                }
+
+                const converted = convertCycleAmount(subAmount.toString(), subAccount.currency);
+
+                if (converted !== null) {
+                    total += converted;
+                }
+            }
+
+            return { amountText: String(total), currency: defaultCurrency };
+        }
+
+        const amount = amounts[account.id];
+
+        if (!amount) {
+            return null;
+        }
+
+        return { amountText: amount.toString(), currency: account.currency };
+    }
+
+    function formatCycleAmount(amounts: Record<string, BigDecimal>, account: AccountInfoResponse, selectedSubId: string | undefined): string | null {
+        const result = getCycleAmount(amounts, account, selectedSubId);
+
+        if (!result) {
+            return null;
+        }
+
+        if (!showBalance) {
+            return '••••••';
+        }
+
+        return formatMoney(result.amountText, result.currency);
+    }
+
+    function totalCycleAmount(amounts: Record<string, BigDecimal>): string {
+        if (!showBalance) {
+            return '••••••';
+        }
+
+        let total = 0;
+
+        for (const account of accounts) {
+            if (account.category !== CREDIT_CARD_CATEGORY) {
+                continue;
+            }
+
+            const result = getCycleAmount(amounts, account, undefined);
+
+            if (!result) {
+                continue;
+            }
+
+            const converted = convertCycleAmount(result.amountText, result.currency);
+
+            if (converted !== null) {
+                total += converted;
+            }
+        }
+
+        return formatMoney(String(total), defaultCurrency);
+    }
+
     const mask = (value: string) => (showBalance ? value : '••••••');
 
     const sections = ACCOUNT_CATEGORIES.filter((category) => category.isLiability).map((category) => ({
@@ -95,8 +206,7 @@ export function LiabilitiesPage() {
                 if (preferences.hideCategoriesWithoutAccounts && categoryAccounts.length === 0) {
                     return null;
                 }
-                const balance = sumCents(categoryAccounts.map((account) => account.balance));
-                const display = category.isLiability ? Math.abs(balance) : balance;
+                const display = sumAccountDisplayBalances(categoryAccounts, rateMap, defaultCurrency).amountCents;
                 return (
                     <li key={category.id} className="nav-link">
                         <a
@@ -140,12 +250,12 @@ export function LiabilitiesPage() {
 
                 <div className="flex flex-wrap items-center gap-3 px-[18px] pb-4">
                     <span className="text-body-medium text-medium-emphasis">Previous Unsettled Balance</span>
-                    <span className="folio-stat-amount">{mask(formatMoney(totalLiabilities))}</span>
-                    {availableCredit !== 0 && (
+                    <span className="folio-stat-amount">{hasPreviousCycleAmounts ? totalCycleAmount(cycle.previousCycleAmounts) : mask(formatMoney(totalLiabilities))}</span>
+                    {(hasCurrentCycleAmounts || availableCredit !== 0) && (
                         <>
                             <span className="mx-2 h-5 w-px" style={{ background: 'rgba(var(--ebk-border), 0.18)' }} />
                             <span className="text-body-medium text-medium-emphasis">Current Unsettled Balance</span>
-                            <span className="folio-stat-amount">{mask(formatMoney(availableCredit))}</span>
+                            <span className="folio-stat-amount">{hasCurrentCycleAmounts ? totalCycleAmount(cycle.currentCycleAmounts) : mask(formatMoney(availableCredit))}</span>
                         </>
                     )}
                 </div>
@@ -163,7 +273,7 @@ export function LiabilitiesPage() {
                                     </span>
                                     <h2 className="text-body-large">{section.category.name}</h2>
                                     <span className="ms-auto text-body-large">
-                                        {mask(formatMoney(-sumCents(section.accounts.map((account) => account.balance))))}
+                                        {mask(formatMoney(sumAccountDisplayBalances(section.accounts, rateMap, defaultCurrency).amountCents))}
                                     </span>
                                 </header>
 
@@ -172,13 +282,12 @@ export function LiabilitiesPage() {
                                         const selectedSub = account.subAccounts?.find((sub) => sub.id === activeSubAccount[account.id]);
                                         const displayAccount = selectedSub ?? account;
                                         const isGroupAll = account.type === MULTI_SUB_ACCOUNTS && !selectedSub;
-                                        const balance = countCents(displayAccount.balance);
-                                        const limit = countCents(displayAccount.creditCardLimit ?? 0);
-                                        const cardAvailableCredit = limit > 0 ? Math.max(0, limit - Math.abs(balance)) : 0;
-                                        const currencyLabel =
-                                            account.type === MULTI_SUB_ACCOUNTS && !selectedSub
-                                                ? Array.from(new Set((account.subAccounts ?? []).map((sub) => sub.currency))).join('/') || account.currency
-                                                : displayAccount.currency;
+                                        const displayBalanceResult = getAccountDisplayBalance(account, rateMap, defaultCurrency, {
+                                            selectedSubAccountId: activeSubAccount[account.id],
+                                        });
+                                        const displayBalance = displayBalanceResult?.amountCents ?? 0;
+                                        const displayCurrency = displayBalanceResult?.currency ?? account.currency;
+                                        const currencyLabel = displayCurrency;
                                         return (
                                             <article
                                                 key={account.id}
@@ -230,17 +339,20 @@ export function LiabilitiesPage() {
                                                             {account.category === CREDIT_CARD_CATEGORY ? 'Previous Unsettled Balance' : 'Outstanding Debt'}
                                                         </div>
                                                         <div className="text-body-large text-expense">
-                                                            {mask(formatMoney(Math.abs(balance), displayAccount.currency))}
+                                                            {account.category === CREDIT_CARD_CATEGORY
+                                                                ? (formatCycleAmount(cycle.previousCycleAmounts, account, activeSubAccount[account.id]) ?? mask(formatMoney(displayBalance, displayCurrency)))
+                                                                : mask(formatMoney(displayBalance, displayCurrency))}
                                                         </div>
                                                     </div>
-                                                    {account.category === CREDIT_CARD_CATEGORY && limit > 0 && (
-                                                        <div>
-                                                            <div className="text-body-medium text-medium-emphasis">Available Credit</div>
-                                                            <div className="text-body-large">
-                                                                {mask(formatMoney(cardAvailableCredit, displayAccount.currency))}
+                                                    {(() => {
+                                                        const currentCycle = formatCycleAmount(cycle.currentCycleAmounts, account, activeSubAccount[account.id]);
+                                                        return account.category === CREDIT_CARD_CATEGORY && currentCycle !== null ? (
+                                                            <div>
+                                                                <div className="text-body-medium text-medium-emphasis">Current Unsettled Balance</div>
+                                                                <div className="text-body-large">{currentCycle}</div>
                                                             </div>
-                                                        </div>
-                                                    )}
+                                                        ) : null;
+                                                    })()}
                                                 </div>
 
                                                 <div className="mt-4 flex flex-wrap gap-2">

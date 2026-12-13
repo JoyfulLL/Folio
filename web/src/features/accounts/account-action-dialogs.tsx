@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import moment from 'moment';
 import { MdiIcon } from '@/app/mdi-icon';
 import { showSnackbarMessage } from '@/shared/components/snackbar';
@@ -11,7 +11,9 @@ import {
     type TransactionReconciliationStatementResponse,
 } from '@/api/transactions';
 import { clearTransactionsByAccount } from '@/api/settings';
-import { centsToString, countCents, formatMoney } from '@/shared/lib/money';
+import { centsToString, formatMoney, getDefaultCurrency } from '@/shared/lib/money';
+import { useExchangeRateMap } from '@/lib/account-balance-summary';
+import { getAccountDisplayBalance, sumAccountDisplayBalances } from '@/lib/account-display-balance';
 import { cn } from '@/shared/lib/utils';
 import { mdiClose } from '@mdi/js';
 import { ConfirmDialog, type ConfirmDialogRequest } from '@/features/data/confirm-dialog';
@@ -385,9 +387,16 @@ export function ReshapeAccountDialog({
     onReshaped: () => void;
 }) {
     const candidates = accounts.filter((candidate) => candidate.id !== account.id && candidate.parentId === '0');
+    const rateMap = useExchangeRateMap();
+    const defaultCurrency = getDefaultCurrency();
     const [name, setName] = useState(mode === 'group' ? account.name : '');
     const [selected, setSelected] = useState<string[]>([]);
     const [submitting, setSubmitting] = useState(false);
+
+    const candidateBalances = candidates.map((candidate) => ({
+        candidate,
+        balance: getAccountDisplayBalance(candidate, rateMap, defaultCurrency),
+    }));
 
     function toggle(id: string): void {
         setSelected((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
@@ -443,17 +452,17 @@ export function ReshapeAccountDialog({
                 <div className="folio-dialog__field folio-dialog__field--full">
                     <span className="folio-dialog__field-label">{mode === 'group' ? 'Accounts to Group' : 'Sub-accounts to Split Into'}</span>
                     <div className="flex flex-col gap-2">
-                        {candidates.map((candidate) => (
+                        {candidateBalances.map(({ candidate, balance }) => (
                             <label key={candidate.id} className="flex items-center gap-2 text-body-medium">
                                 <input
                                     type="checkbox"
                                     checked={selected.includes(candidate.id)}
                                     onChange={() => toggle(candidate.id)}
                                 />
-                                {candidate.name} ({candidate.currency}) — {formatMoney(candidate.balance, candidate.currency)}
+                                {candidate.name} ({balance?.currency ?? candidate.currency}) — {formatMoney(balance?.amountCents ?? 0, balance?.currency ?? candidate.currency)}
                             </label>
                         ))}
-                        {candidates.length === 0 && <span className="text-body-medium">No available accounts.</span>}
+                        {candidateBalances.length === 0 && <span className="text-body-medium">No available accounts.</span>}
                     </div>
                 </div>
             </div>
@@ -472,13 +481,20 @@ export function AccountsIncludedInTotalDialog({
 }) {
     const excluded = useSettingsStore((state) => state.excludedAccountIdsInTotal);
     const setExcluded = useSettingsStore((state) => state.setExcludedAccountIdsInTotal);
+    const rateMap = useExchangeRateMap();
+    const defaultCurrency = getDefaultCurrency();
     const [selected, setSelected] = useState<string[]>(() =>
         accounts.filter((account) => !excluded.includes(account.id)).map((account) => account.id),
     );
-    const includedTotal = useMemo(
-        () => accounts.reduce((sum, account) => (selected.includes(account.id) ? sum + countCents(account.balance) : sum), 0),
-        [accounts, selected],
-    );
+    const accountBalances = accounts.map((account) => ({
+        account,
+        balance: getAccountDisplayBalance(account, rateMap, defaultCurrency),
+    }));
+    const includedTotal = sumAccountDisplayBalances(
+        accountBalances.filter((item) => selected.includes(item.account.id)).map((item) => item.account),
+        rateMap,
+        defaultCurrency,
+    ).amountCents;
 
     function toggle(id: string): void {
         setSelected((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
@@ -507,10 +523,10 @@ export function AccountsIncludedInTotalDialog({
         >
             <p className="mb-3 text-body-medium">Selected balance: {formatMoney(includedTotal)}</p>
             <div className="flex flex-col gap-2">
-                {accounts.map((account) => (
+                {accountBalances.map(({ account, balance }) => (
                     <label key={account.id} className="flex items-center gap-2 text-body-medium">
                         <input type="checkbox" checked={selected.includes(account.id)} onChange={() => toggle(account.id)} />
-                        {account.name} ({account.currency}) — {formatMoney(account.balance, account.currency)}
+                        {account.name} ({balance?.currency ?? account.currency}) — {formatMoney(balance?.amountCents ?? 0, balance?.currency ?? account.currency)}
                     </label>
                 ))}
             </div>

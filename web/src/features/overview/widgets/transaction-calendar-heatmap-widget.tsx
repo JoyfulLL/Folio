@@ -6,7 +6,7 @@ import { useThemeStore } from '@/stores/theme';
 import { EChart } from '@/shared/components/echart';
 import { getHeatmapColors, getHeatmapLevelThresholds, getHeatmapVisualMapPieces } from '@/core/chart';
 import { formatMoney } from '@/shared/lib/money';
-import { TODAY, dayTransactionListUrl, formatDay, useHeatmapPoints } from '../overview-data';
+import { dayTransactionListUrl, formatDay, heatmapDateRange, useHeatmapPoints } from '../overview-data';
 import { WidgetCard } from './widget-card';
 
 const DAY_NAMES = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
@@ -28,8 +28,7 @@ export function TransactionCalendarHeatmapWidget() {
         const data: [string, number][] = points.map((point) => [point.date, point.value]);
         const thresholds = getHeatmapLevelThresholds(points.map((point) => point.value));
         const colors = getHeatmapColors(isDark);
-        const rangeStart = new Date(TODAY.getFullYear(), TODAY.getMonth() - 11, 1);
-        const rangeEnd = new Date(TODAY.getFullYear(), TODAY.getMonth() + 1, 0);
+        const range = heatmapDateRange(12);
 
         return {
             tooltip: {
@@ -56,7 +55,7 @@ export function TransactionCalendarHeatmapWidget() {
                 pieces: getHeatmapVisualMapPieces(thresholds, colors),
             },
             calendar: {
-                range: [formatDay(rangeStart), formatDay(rangeEnd)],
+                range: [formatDay(range.start), formatDay(range.end)],
                 orient: 'horizontal',
                 left: 40,
                 top: 0,

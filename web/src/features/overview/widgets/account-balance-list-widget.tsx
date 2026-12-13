@@ -2,7 +2,9 @@ import { useMemo } from 'react';
 import { Link } from 'react-router';
 import { mdiCreditCardOutline } from '@mdi/js';
 import { ItemIcon } from '@/components/base/item-icon';
-import { centsToNumber, formatMoney } from '@/shared/lib/money';
+import { formatMoney, getDefaultCurrency } from '@/shared/lib/money';
+import { convertCentsToCurrency, useExchangeRateMap } from '@/lib/account-balance-summary';
+import { getAccountDisplayBalance } from '@/lib/account-display-balance';
 import { useAccountList } from '../overview-data';
 import { WidgetCard } from './widget-card';
 
@@ -17,22 +19,33 @@ function asStringArray(value: unknown): string[] {
 
 export function AccountBalanceListWidget({ title, settings }: AccountBalanceListWidgetProps) {
     const { data: accounts, loading, error } = useAccountList();
+    const rateMap = useExchangeRateMap();
+    const defaultCurrency = getDefaultCurrency();
     const accountIds = asStringArray(settings['accountIds']);
     const itemCount = typeof settings['itemCount'] === 'number' ? settings['itemCount'] : 4;
     const sortBy = typeof settings['sortBy'] === 'string' ? settings['sortBy'] : 'displayOrder';
     const alwaysShowAmount = settings['alwaysShowAmount'] === true;
 
     const items = useMemo(() => {
-        let list = (accounts ?? []).filter((account) => !account.hidden && (!accountIds.length || accountIds.includes(account.id)));
+        let list = (accounts ?? [])
+            .filter((account) => !account.hidden && (!accountIds.length || accountIds.includes(account.id)))
+            .map((account) => {
+                const balance = getAccountDisplayBalance(account, rateMap, defaultCurrency);
+                const sortValue = balance
+                    ? convertCentsToCurrency(balance.amountCents, balance.currency, defaultCurrency, rateMap) ?? 0
+                    : 0;
+
+                return { account, balance, sortValue };
+            });
 
         if (sortBy === 'balance') {
-            list = [...list].sort((first, second) => centsToNumber(second.balance) - centsToNumber(first.balance));
+            list = [...list].sort((first, second) => second.sortValue - first.sortValue);
         } else {
-            list = [...list].sort((first, second) => first.displayOrder - second.displayOrder);
+            list = [...list].sort((first, second) => first.account.displayOrder - second.account.displayOrder);
         }
 
         return list.slice(0, itemCount);
-    }, [accounts, accountIds, itemCount, sortBy]);
+    }, [accounts, accountIds, itemCount, sortBy, rateMap, defaultCurrency]);
 
     return (
         <WidgetCard
@@ -47,7 +60,7 @@ export function AccountBalanceListWidget({ title, settings }: AccountBalanceList
                 <div className="overview-widget__empty"><span>{loading ? 'Loading…' : 'No data'}</span></div>
             ) : (
                 <div className="overview-list">
-                    {items.map((account) => (
+                    {items.map(({ account, balance }) => (
                         <Link
                             key={account.id}
                             to={`/transaction/list?accountIds=${account.id}&dateType=0`}
@@ -57,7 +70,7 @@ export function AccountBalanceListWidget({ title, settings }: AccountBalanceList
                             <span className="overview-list__title">{account.name}</span>
                             {(alwaysShowAmount || account.balance !== '') && (
                                 <span className="overview-widget__list-amount overview-widget__amount">
-                                    {formatMoney(account.balance, account.currency)}
+                                    {formatMoney(balance?.amountCents ?? 0, balance?.currency ?? account.currency)}
                                 </span>
                             )}
                         </Link>

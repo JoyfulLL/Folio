@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
 import moment from 'moment';
-import { Decimal } from 'decimal.js';
 import { mdiChartPie } from '@mdi/js';
 import { request } from '@/api/client';
 import { getLatestExchangeRates } from '@/api/exchangeRates';
@@ -19,12 +18,12 @@ import type {
     TransactionCategoryInfoResponse,
     TransactionInfoResponse,
 } from '@/api/types';
-import { AccountType } from '@/core/account';
 import { CategoryType } from '@/core/category';
 import { TransactionRelatedAccountType } from '@/core/transaction';
 import { normalizeCssColor } from '@/components/base/item-icon';
+import { buildExchangeRateMap, calculateAccountSummaryTotals } from '@/lib/account-balance-summary';
 import { getApplicationSettings } from '@/lib/settings';
-import { countCents, getDefaultCurrency, sumCents } from '@/shared/lib/money';
+import { getDefaultCurrency, sumCents } from '@/shared/lib/money';
 
 export const FALLBACK_CATEGORY_ICON = mdiChartPie;
 export const FALLBACK_CATEGORY_COLOR = '#9a8f82';
@@ -343,33 +342,6 @@ export interface AssetSummaryData {
     netAssets: number;
 }
 
-// Mirrors getExchangedAmountByRate: `rate` is the currency amount per base unit,
-// so converting is amount * (toRate / fromRate). Backend amounts are integer
-// cents, so the result is truncated back to cents like the original app does.
-function convertCentsToCurrency(
-    amountCents: number,
-    fromCurrency: string,
-    toCurrency: string,
-    rateMap: Map<string, number>,
-): number | null {
-    if (amountCents === 0) {
-        return 0;
-    }
-
-    if (fromCurrency === toCurrency) {
-        return amountCents;
-    }
-
-    const fromRate = rateMap.get(fromCurrency);
-    const toRate = rateMap.get(toCurrency);
-
-    if (!fromRate || !toRate) {
-        return null;
-    }
-
-    return new Decimal(amountCents).times(toRate).dividedBy(fromRate).trunc().toNumber();
-}
-
 export function useAssetSummary(): Loadable<AssetSummaryData> {
     return useApiData<AssetSummaryData>(async () => {
         // Bypass the module-level accounts cache so the widget always reflects
@@ -378,58 +350,18 @@ export function useAssetSummary(): Loadable<AssetSummaryData> {
             request<AccountInfoResponse[]>('get', 'v1/accounts/list.json?visible_only=true'),
             getLatestExchangeRates().catch(() => null),
         ]);
-        const defaultCurrency = getDefaultCurrency();
-        const rateMap = new Map<string, number>();
-
-        for (const exchangeRate of exchangeRates?.exchangeRates ?? []) {
-            const rate = Number.parseFloat(exchangeRate.rate);
-
-            if (Number.isFinite(rate) && rate > 0) {
-                rateMap.set(exchangeRate.currency, rate);
-            }
-        }
-
         // Mirrors overviewAccountFilterInHomePage: ids mapped to true are excluded.
         const excludedAccountIds = getApplicationSettings().overviewAccountFilterInHomePage;
-        let totalAssets = 0;
-        let totalLiabilities = 0;
-        let netAssets = 0;
+        const excludedIds = new Set<string>(
+            Object.keys(excludedAccountIds).filter((accountId) => excludedAccountIds[accountId])
+        );
 
-        const addBalance = (account: AccountInfoResponse): void => {
-            const balance = convertCentsToCurrency(countCents(account.balance), account.currency, defaultCurrency, rateMap);
-
-            if (balance === null) {
-                return;
-            }
-
-            netAssets += balance;
-
-            if (account.isAsset) {
-                totalAssets += balance;
-            }
-
-            if (account.isLiability) {
-                totalLiabilities -= balance;
-            }
-        };
-
-        for (const account of accounts) {
-            if (account.hidden) {
-                continue;
-            }
-
-            if (account.type === AccountType.MultiSubAccounts.type) {
-                for (const subAccount of account.subAccounts ?? []) {
-                    if (!subAccount.hidden && !excludedAccountIds[subAccount.id]) {
-                        addBalance(subAccount);
-                    }
-                }
-            } else if (account.type === AccountType.SingleAccount.type && !excludedAccountIds[account.id]) {
-                addBalance(account);
-            }
-        }
-
-        return { accountCount: accounts.length, totalAssets, totalLiabilities, netAssets };
+        return calculateAccountSummaryTotals(
+            accounts,
+            buildExchangeRateMap(exchangeRates?.exchangeRates),
+            getDefaultCurrency(),
+            excludedIds
+        );
     }, []);
 }
 
@@ -563,12 +495,21 @@ export interface HeatmapPoint {
     value: number;
 }
 
+// The heatmap renders whole months, so the data query must cover the whole displayed
+// range. Stopping at today hides transactions dated later in the current month.
+export function heatmapDateRange(months: number): { start: Date; end: Date } {
+    return {
+        start: new Date(TODAY.getFullYear(), TODAY.getMonth() - (months - 1), 1),
+        end: new Date(TODAY.getFullYear(), TODAY.getMonth() + 1, 0),
+    };
+}
+
 export function useHeatmapPoints(months = 12): Loadable<HeatmapPoint[]> {
     return useApiData<HeatmapPoint[]>(async () => {
-        const startDate = new Date(TODAY.getFullYear(), TODAY.getMonth() - (months - 1), 1);
+        const range = heatmapDateRange(months);
         const dailyAmounts = await getTransactionDailyAmounts({
-            startTime: toUnixSeconds(startDate),
-            endTime: endOfDayUnix(TODAY),
+            startTime: toUnixSeconds(range.start),
+            endTime: endOfDayUnix(range.end),
             useTransactionTimezone: true,
         });
 
