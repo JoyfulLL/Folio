@@ -42,7 +42,7 @@ import { Account } from '@/models/account.ts';
 import type { AccountInfoResponse } from '@/models/account.ts';
 import { getDateRangeByBillingCycleDateType } from '@/lib/datetime.ts';
 
-function cardResponse(): AccountInfoResponse {
+function cardResponse(balance: string = '-100', overrides?: Partial<AccountInfoResponse>): AccountInfoResponse {
     return {
         id: '100',
         name: 'Test Card',
@@ -53,12 +53,13 @@ function cardResponse(): AccountInfoResponse {
         iconType: 0,
         color: '000000',
         currency: 'JPY',
-        balance: '50',
+        balance,
         comment: '',
         creditCardStatementDate: 5,
         creditCardStatementDateIncludeTransaction: true,
         displayOrder: 1,
-        hidden: false
+        hidden: false,
+        ...overrides
     };
 }
 
@@ -94,13 +95,12 @@ describe('useCreditCardCycleStore', () => {
         });
     });
 
-    it('loads categories before classifying statistics items', async () => {
+    it('loads categories before classifying statistics items and splits the balance into previous/current', async () => {
         const subject = { statementDate: 5, includeStatementDate: true };
-        const previousRange = getDateRangeByBillingCycleDateType(DateRange.PreviousBillingCycle.type, 1, 1, subject.statementDate, subject.includeStatementDate)!;
         const currentRange = getDateRangeByBillingCycleDateType(DateRange.CurrentBillingCycle.type, 1, 1, subject.statementDate, subject.includeStatementDate)!;
 
         serviceMocks.getTransactionStatistics.mockImplementation(({ startTime }: { startTime: number }) => {
-            const amount = startTime === previousRange.minTime ? '20' : startTime === currentRange.minTime ? '30' : '0';
+            const amount = startTime === currentRange.minTime ? '30' : '0';
 
             return Promise.resolve({
                 data: {
@@ -121,7 +121,28 @@ describe('useCreditCardCycleStore', () => {
         await store.loadCreditCardCycleAmounts(false);
 
         expect(serviceMocks.getAllTransactionCategories).toHaveBeenCalledTimes(1);
-        expect(store.previousCycleAmounts['100']!.toString()).toBe('20');
+
+        // The card owes ¥100 in total and newly spent ¥30 this cycle, so the carried-over
+        // previous amount is 100 - 30 = 70 (not the previous cycle's own net spending).
         expect(store.currentCycleAmounts['100']!.toString()).toBe('30');
+        expect(store.previousCycleAmounts['100']!.toString()).toBe('70');
+    });
+
+    it('shows the whole balance as previous unsettled when the card has no statement date', async () => {
+        serviceMocks.getTransactionStatistics.mockResolvedValue({
+            data: {
+                success: true,
+                result: { startTime: 0, endTime: 0, items: [] }
+            }
+        });
+
+        const accountsStore = useAccountsStore();
+        accountsStore.loadAccountList([Account.of(cardResponse('-400', { creditCardStatementDate: undefined }))]);
+
+        const store = useCreditCardCycleStore();
+        await store.loadCreditCardCycleAmounts(false);
+
+        expect(store.currentCycleAmounts['100']!.toString()).toBe('0');
+        expect(store.previousCycleAmounts['100']!.toString()).toBe('400');
     });
 });

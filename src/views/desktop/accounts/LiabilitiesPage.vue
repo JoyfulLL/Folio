@@ -231,8 +231,7 @@ const {
     totalAssets,
     totalLiabilities,
     accountCategoryTotalBalance,
-    accountBalance,
-    accountOrSubAccountAvailableCredit
+    accountBalance
 } = useAccountListPageBase();
 
 const hideAccountCategoriesWithoutAccounts = computed<boolean>(() => settingsStore.appSettings.hideCategoriesWithoutAccounts);
@@ -353,9 +352,7 @@ function previousUnsettledBalance(account: Account, currentSubAccountId: string 
 }
 
 function currentUnsettledBalance(account: Account, currentSubAccountId: string | undefined, showBalance: boolean): string | null {
-    const amount = formatCycleAmount(creditCardCycleStore.currentCycleAmounts, account, currentSubAccountId, showBalance);
-
-    return amount !== null ? amount : availableCredit(account);
+    return formatCycleAmount(creditCardCycleStore.currentCycleAmounts, account, currentSubAccountId, showBalance);
 }
 
 interface LiabilitySection {
@@ -407,10 +404,6 @@ function accountCurrency(account: Account): string | null {
 
 function accountDefaultIconId(account: Account): string | undefined {
     return AccountCategory.valueOf(account.category)?.defaultAccountIconId;
-}
-
-function availableCredit(account: Account): string | null {
-    return accountOrSubAccountAvailableCredit(account, activeSubAccount.value[account.id], showAccountBalance.value);
 }
 
 function reload(force: boolean): void {
