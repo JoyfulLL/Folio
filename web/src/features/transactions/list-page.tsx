@@ -52,6 +52,8 @@ import { AddTransactionDialog } from '@/features/transactions/add-transaction-di
 import { DateRangeSelectionSheet } from '@/features/mobile/sheets/date-sheets';
 import { useTransactionsStore } from '@/stores/transactions';
 import { exportData } from '@/api/settings';
+import type { MonthOption } from './list-page-data';
+import { buildMonthOption, buildMonthsEndingAt, shiftMonthOffset } from './list-page-data';
 
 type PageType = 'list' | 'gallery' | 'calendar';
 type TypeFilter = 'all' | 'modify-balance' | 'income' | 'expense' | 'transfer';
@@ -95,39 +97,6 @@ function typeFilterFromQuery(value: string | null): TypeFilter {
 
 const PER_PAGE_OPTIONS = [5, 10, 15, 20, 25, 30, 50];
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const MONTH_COUNT = 12;
-
-interface MonthOption {
-    label: string;
-    start: string;
-    end: string;
-    startTime: number;
-    endTime: number;
-}
-
-function buildMonths(): MonthOption[] {
-    const options: MonthOption[] = [];
-    const now = new Date();
-
-    for (let index = 0; index < MONTH_COUNT; index++) {
-        const date = new Date(now.getFullYear(), now.getMonth() - index, 1);
-        const year = date.getFullYear();
-        const month = date.getMonth();
-        const label = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' }).format(date);
-        const pad = (value: number) => String(value).padStart(2, '0');
-        options.push({
-            label,
-            start: `${year}-${pad(month + 1)}-01`,
-            end: `${year}-${pad(month + 1)}-${pad(new Date(year, month + 1, 0).getDate())}`,
-            startTime: Math.floor(new Date(year, month, 1).getTime() / 1000),
-            endTime: Math.floor(new Date(year, month + 1, 1).getTime() / 1000) - 1,
-        });
-    }
-
-    return options;
-}
-
-const MONTHS = buildMonths();
 
 interface CalendarCell {
     key: string;
@@ -190,7 +159,7 @@ export function TransactionListPage() {
         const value = Number.parseInt(preferences.transactionsPerPage, 10);
         return Number.isFinite(value) && value > 0 ? value : 15;
     });
-    const [monthIndex, setMonthIndex] = useState(0);
+    const [monthOffset, setMonthOffset] = useState(0);
     const [showAll, setShowAll] = useState(false);
     const [showCustomDateDialog, setShowCustomDateDialog] = useState(false);
     const [page, setPage] = useState(1);
@@ -223,7 +192,8 @@ export function TransactionListPage() {
         };
     }, [refreshKey]);
 
-    const month = MONTHS[monthIndex];
+    const month = useMemo(() => buildMonthOption(monthOffset), [monthOffset]);
+    const months = useMemo(() => buildMonthsEndingAt(monthOffset), [monthOffset]);
     const accountFilterIds = useMemo(
         () => (searchParams.get('accountIds') ?? '').split(',').filter(Boolean),
         [searchParams],
@@ -392,12 +362,13 @@ export function TransactionListPage() {
             return;
         }
 
-        setMonthIndex((index) => Math.min(MONTHS.length - 1, Math.max(0, index + delta)));
+        // `delta` follows the arrow direction: +1 is the next (possibly future) month.
+        setMonthOffset((offset) => shiftMonthOffset(offset, delta));
         setPage(1);
     };
 
-    const canShiftBackward = !showAll && (customRange !== null || monthIndex < MONTHS.length - 1);
-    const canShiftForward = !showAll && (customRange !== null || monthIndex > 0);
+    const canShiftBackward = !showAll;
+    const canShiftForward = !showAll;
 
     const rangeLabel = showAll && !customRange
         ? 'All'
@@ -414,6 +385,7 @@ export function TransactionListPage() {
         const pad = (value: number) => String(value).padStart(2, '0');
 
         return {
+            offset: 0,
             label: base.format('MMMM YYYY'),
             start: `${year}-${pad(monthNumber + 1)}-01`,
             end: `${year}-${pad(monthNumber + 1)}-${pad(new Date(year, monthNumber + 1, 0).getDate())}`,
@@ -500,17 +472,17 @@ export function TransactionListPage() {
                 </a>
             </li>
 
-            {MONTHS.map((option, index) => (
+            {months.map((option) => (
                 <li key={option.label} className="nav-link">
                     <a
                         href="#"
-                        className={cn(!showAll && !customRange && index === monthIndex && 'router-link-exact-active')}
-                        aria-current={!showAll && !customRange && index === monthIndex ? 'page' : undefined}
+                        className={cn(!showAll && !customRange && option.offset === monthOffset && 'router-link-exact-active')}
+                        aria-current={!showAll && !customRange && option.offset === monthOffset ? 'page' : undefined}
                         onClick={(event) => {
                             event.preventDefault();
                             setShowAll(false);
                             setCustomRange(null);
-                            setMonthIndex(index);
+                            setMonthOffset(option.offset);
                             setPage(1);
                         }}
                     >

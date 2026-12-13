@@ -1065,6 +1065,21 @@
     line-height: 1.2;
 }
 
+.folio-account-picker__item--parent,
+.folio-account-picker__item--expanded {
+    color: rgb(var(--v-theme-primary));
+}
+
+.folio-account-picker__item--subaccount {
+    min-height: 34px;
+    padding-inline-start: 28px;
+    font-size: 0.78125rem;
+}
+
+.folio-account-picker__chevron--expanded {
+    transform: rotate(90deg);
+}
+
 .folio-account-picker__empty {
     padding: 14px 10px;
     color: rgba(var(--v-theme-on-surface), 0.55);

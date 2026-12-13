@@ -4,9 +4,17 @@ import { MdiIcon } from '@/app/mdi-icon';
 import { ItemIcon } from '@/components/base/item-icon';
 import { Menu } from '@/shared/components/menu';
 import { cn } from '@/shared/lib/utils';
-import { formatMoney } from '@/shared/lib/money';
+import { formatMoney, getDefaultCurrency } from '@/shared/lib/money';
+import { useExchangeRateMap } from '@/lib/account-balance-summary';
+import { getAccountDisplayBalance } from '@/lib/account-display-balance';
 import type { AccountInfoResponse } from '@/api/types';
 import { ACCOUNT_CATEGORIES, categoryIdForBackendCategory } from '@/features/accounts/account-categories';
+import {
+    buildAccountPickerGroups,
+    findPickerAccount,
+    findPickerParentId,
+    isAccountGroup,
+} from './account-picker-data';
 
 interface AccountSelectProps {
     accounts: AccountInfoResponse[];
@@ -20,14 +28,6 @@ interface AccountSelectProps {
     noneLabel?: string;
 }
 
-interface AccountGroup {
-    id: string;
-    name: string;
-    icon: string;
-    isLiability: boolean;
-    accounts: AccountInfoResponse[];
-}
-
 export function AccountSelect({
     accounts,
     value,
@@ -39,37 +39,29 @@ export function AccountSelect({
     noneLabel = 'None',
 }: AccountSelectProps) {
     const [filter, setFilter] = useState('');
+    const [expandedAccountId, setExpandedAccountId] = useState(() => findPickerParentId(accounts, value));
+    const rateMap = useExchangeRateMap();
+    const defaultCurrency = getDefaultCurrency();
     const normalizedFilter = filter.trim().toLowerCase();
-    const selectedAccount = accounts.find((account) => account.id === value);
+    const selectedAccount = findPickerAccount(accounts, value);
     const noneSelected = allowNone && (!value || value === '0');
     const selectedGroupId = selectedAccount ? categoryIdForBackendCategory(selectedAccount.category) : '';
     const [activeGroupId, setActiveGroupId] = useState(selectedGroupId || ACCOUNT_CATEGORIES[0]?.id || '');
 
-    const groups = useMemo<AccountGroup[]>(() => {
-        const usable = accounts.filter((account) => account.id !== excludeAccountId);
-
-        return ACCOUNT_CATEGORIES
-            .map((category) => ({
-                id: category.id,
-                name: category.name,
-                icon: category.icon,
-                isLiability: category.isLiability,
-                accounts: usable
-                    .filter((account) => categoryIdForBackendCategory(account.category) === category.id)
-                    .filter((account) => (
-                        !normalizedFilter
-                        || account.name.toLowerCase().includes(normalizedFilter)
-                        || category.name.toLowerCase().includes(normalizedFilter)
-                    )),
-            }))
-            .filter((group) => group.accounts.length > 0);
-    }, [accounts, excludeAccountId, normalizedFilter]);
+    const groups = useMemo(
+        () => buildAccountPickerGroups(accounts, normalizedFilter, excludeAccountId),
+        [accounts, normalizedFilter, excludeAccountId],
+    );
 
     useEffect(() => {
         if (!groups.some((group) => group.id === activeGroupId)) {
             setActiveGroupId(selectedGroupId || groups[0]?.id || '');
         }
     }, [groups, activeGroupId, selectedGroupId]);
+
+    useEffect(() => {
+        setExpandedAccountId(findPickerParentId(accounts, value));
+    }, [accounts, value]);
 
     const activeGroup = groups.find((group) => group.id === activeGroupId) ?? groups[0] ?? null;
 
@@ -88,6 +80,7 @@ export function AccountSelect({
                     onClick={() => {
                         setFilter('');
                         setActiveGroupId(selectedGroupId || groups[0]?.id || '');
+                        setExpandedAccountId(findPickerParentId(accounts, value));
                         toggle();
                     }}
                 >
@@ -139,9 +132,19 @@ export function AccountSelect({
                                         )}
                                         onClick={() => {
                                             setActiveGroupId(group.id);
-                                            const first = group.accounts[0];
-                                            if (first) {
-                                                onChange(first.id);
+                                            const firstEntry = group.accounts[0];
+                                            if (!firstEntry) {
+                                                return;
+                                            }
+                                            if (firstEntry.selectable) {
+                                                onChange(firstEntry.account.id);
+                                                setExpandedAccountId('');
+                                                return;
+                                            }
+                                            const firstChild = firstEntry.childAccounts.find((child) => !child.hidden);
+                                            setExpandedAccountId(firstEntry.account.id);
+                                            if (firstChild) {
+                                                onChange(firstChild.id);
                                             }
                                         }}
                                     >
@@ -169,35 +172,91 @@ export function AccountSelect({
                                         {noneSelected && <MdiIcon className="ms-auto" path={mdiChevronRight} size={14} />}
                                     </button>
                                 )}
-                                {activeGroup?.accounts.map((account) => (
-                                    <button
-                                        key={account.id}
-                                        type="button"
-                                        className={cn(
-                                            'folio-account-picker__item folio-account-picker__item--account',
-                                            account.id === value && 'folio-account-picker__item--active',
-                                        )}
-                                        onClick={() => {
-                                            onChange(account.id);
-                                            close();
-                                        }}
-                                    >
-                                        <ItemIcon
-                                            type="account"
-                                            iconType={account.iconType}
-                                            iconId={account.icon}
-                                            color={account.color}
-                                            size={18}
-                                        />
-                                        <span className="flex min-w-0 flex-1 flex-col items-start">
-                                            <span className="w-full text-truncate">{account.name}</span>
-                                            <small className="folio-account-picker__balance">
-                                                {formatMoney(account.balance, account.currency)}
-                                            </small>
-                                        </span>
-                                        {account.id === value && <MdiIcon className="ms-auto" path={mdiChevronRight} size={14} />}
-                                    </button>
-                                ))}
+                                {activeGroup?.accounts.map((entry) => {
+                                    const account = entry.account;
+                                    const balance = getAccountDisplayBalance(account, rateMap, defaultCurrency);
+                                    const expanded = expandedAccountId === account.id;
+
+                                    return (
+                                        <div key={account.id}>
+                                            <button
+                                                type="button"
+                                                aria-disabled={!entry.selectable}
+                                                className={cn(
+                                                    'folio-account-picker__item folio-account-picker__item--account',
+                                                    !entry.selectable && 'folio-account-picker__item--parent',
+                                                    entry.selectable && account.id === value && 'folio-account-picker__item--active',
+                                                    expanded && 'folio-account-picker__item--expanded',
+                                                )}
+                                                onClick={() => {
+                                                    if (!entry.selectable) {
+                                                        setExpandedAccountId(expanded ? '' : account.id);
+                                                        return;
+                                                    }
+                                                    onChange(account.id);
+                                                    close();
+                                                }}
+                                            >
+                                                <ItemIcon
+                                                    type="account"
+                                                    iconType={account.iconType}
+                                                    iconId={account.icon}
+                                                    color={account.color}
+                                                    size={18}
+                                                />
+                                                <span className="flex min-w-0 flex-1 flex-col items-start">
+                                                    <span className="w-full text-truncate">{account.name}</span>
+                                                    <small className="folio-account-picker__balance">
+                                                        {formatMoney(balance?.amountCents ?? 0, balance?.currency ?? account.currency)}
+                                                    </small>
+                                                </span>
+                                                {isAccountGroup(account) && (
+                                                    <MdiIcon
+                                                        className={cn('ms-auto', expanded && 'folio-account-picker__chevron--expanded')}
+                                                        path={mdiChevronRight}
+                                                        size={14}
+                                                    />
+                                                )}
+                                                {entry.selectable && account.id === value && (
+                                                    <MdiIcon className="ms-auto" path={mdiChevronRight} size={14} />
+                                                )}
+                                            </button>
+                                            {expanded && entry.childAccounts.map((child) => {
+                                                const childBalance = getAccountDisplayBalance(child, rateMap, defaultCurrency);
+
+                                                return (
+                                                    <button
+                                                        key={child.id}
+                                                        type="button"
+                                                        className={cn(
+                                                            'folio-account-picker__item folio-account-picker__item--subaccount',
+                                                            child.id === value && 'folio-account-picker__item--active',
+                                                        )}
+                                                        onClick={() => {
+                                                            onChange(child.id);
+                                                            close();
+                                                        }}
+                                                    >
+                                                        <ItemIcon
+                                                            type="account"
+                                                            iconType={child.iconType}
+                                                            iconId={child.icon}
+                                                            color={child.color}
+                                                            size={16}
+                                                        />
+                                                        <span className="flex min-w-0 flex-1 flex-col items-start">
+                                                            <span className="w-full text-truncate">{child.name}</span>
+                                                            <small className="folio-account-picker__balance">
+                                                                {formatMoney(childBalance?.amountCents ?? 0, childBalance?.currency ?? child.currency)}
+                                                            </small>
+                                                        </span>
+                                                        {child.id === value && <MdiIcon className="ms-auto" path={mdiChevronRight} size={14} />}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    );
+                                })}
                                 {!activeGroup?.accounts.length && (
                                     <div className="folio-account-picker__empty">No available account</div>
                                 )}
