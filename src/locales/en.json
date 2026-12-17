@@ -1578,6 +1578,22 @@
             "availableBalance": "Available",
             "markAsRepaid": "Mark as Repaid",
             "repaid": "Repaid"
+        },
+        "creditCardRepayment": {
+            "dueToday": "Due today",
+            "daysLeft": "{days} d left",
+            "repaymentDate": "Repay by {date}",
+            "overdue": "{days} d overdue",
+            "pendingCards": "{count} to repay",
+            "nearestDeadline": "Nearest {date}",
+            "nearestOverdue": "Nearest {days} d overdue",
+            "allClear": "All bills repaid",
+            "prioritizeTip": "Show the cards that need repayment first",
+            "dueTodayTip": "The bill due on {date} has to be repaid today",
+            "dueInDaysTip": "Repayment date {date}, {days} days left",
+            "overdueTip": "The bill due on {date} is {days} days overdue",
+            "repaidTip": "The bill due on {date} has been repaid",
+            "repaidManuallyTip": "The bill due on {date} has been marked as repaid"
         }
     },
     "Credit card bill has been marked as repaid": "Credit card bill has been marked as repaid",

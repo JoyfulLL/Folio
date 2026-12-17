@@ -167,7 +167,9 @@
                                 >
                                     <template #item="{ element }">
                                         <div class="list-group-item">
-                                            <v-card border class="card-title-with-bg account-card mb-4 h-auto" v-if="showHidden || !element.hidden">
+                                            <v-card border class="card-title-with-bg account-card mb-4 h-auto"
+                                                    :class="repaymentCardClasses(getRepaymentSummary(element, activeSubAccount[element.id]))"
+                                                    v-if="showHidden || !element.hidden">
                                                 <template #title>
                                                     <div class="account-title d-flex align-center">
                                                         <AccountIconBadge :icon-type="getAccountIconType(element.iconType)" :icon-id="element.icon"
@@ -177,11 +179,10 @@
                                                         <small class="account-currency text-truncate ms-2">
                                                             {{ accountCurrency(element) }}
                                                         </small>
-                                                        <small class="account-repayment-status text-truncate ms-2"
-                                                               v-if="getCreditCardRepaymentStatus(element.getAccountOrSubAccount(activeSubAccount[element.id]))?.paid">
-                                                            {{ tt('pageSpecific.accountListPage.repaid') }}
-                                                        </small>
                                                         <v-spacer/>
+                                                        <CreditCardRepaymentBadge class="ms-2"
+                                                                                  :summary="getRepaymentSummary(element, activeSubAccount[element.id])"
+                                                                                  :source-name="getRepaymentSourceName(getRepaymentSummary(element, activeSubAccount[element.id]), element)" />
                                                         <span class="align-self-center">
                                                             <v-icon :class="!loading && activeAccountCategoryVisibleAccountCount > 1 ? 'drag-handle' : 'disabled'"
                                                                     :aria-label="tt('Drag to Reorder')" :icon="mdiDrag"/>
@@ -208,6 +209,9 @@
                                                                     <ItemIcon size="1.5rem" :icon-type="getAccountIconType(subAccount.iconType)" :icon-id="subAccount.icon"
                                                                               :color="subAccount.color" :hidden-status="subAccount.hidden" />
                                                                     <span class="ms-2">{{ subAccount.name }}</span>
+                                                                    <span class="subaccount-alert-dot" v-if="needsRepaymentAttention(subAccount)">
+                                                                        <v-tooltip activator="parent" location="bottom">{{ getRepaymentLabel(getRepaymentSummary(subAccount)) }}</v-tooltip>
+                                                                    </span>
                                                                 </v-btn>
                                                             </template>
                                                         </v-btn-toggle>
@@ -367,6 +371,7 @@
 <script setup lang="ts">
 import ConfirmDialog from '@/components/desktop/ConfirmDialog.vue';
 import SnackBar from '@/components/desktop/SnackBar.vue';
+import CreditCardRepaymentBadge from '@/components/desktop/CreditCardRepaymentBadge.vue';
 import EditDialog from './list/dialogs/EditDialog.vue';
 import ReconciliationStatementDialog from './list/dialogs/ReconciliationStatementDialog.vue';
 import MoveAllTransactionsDialog from '@/views/desktop/accounts/list/dialogs/MoveAllTransactionsDialog.vue';
@@ -379,10 +384,12 @@ import { useDisplay } from 'vuetify';
 
 import { useI18n } from '@/locales/helpers.ts';
 import { useAccountListPageBase } from '@/views/base/accounts/AccountListPageBase.ts';
+import { useCreditCardRepaymentDisplayBase } from '@/views/base/accounts/CreditCardRepaymentDisplayBase.ts';
 
 import { useSettingsStore } from '@/stores/setting.ts';
 import { useUserStore } from '@/stores/user.ts';
 import { useAccountsStore } from '@/stores/account.ts';
+import { useCreditCardCycleStore } from '@/stores/credit_card_cycle.ts';
 
 import { DateRange, DateRangeScene, type LocalizedDateRange, type TimeRangeAndDateType } from '@/core/datetime.ts';
 import { AccountType, AccountCategory } from '@/core/account.ts';
@@ -398,6 +405,7 @@ import {
     getDateRangeByLastReconciledTimeRangeDateType
 } from '@/lib/datetime.ts';
 import { getAccountIconType } from '@/lib/icon.ts';
+import { CreditCardRepaymentUiLevel, type CreditCardRepaymentStateSummary } from '@/lib/credit_card_repayment_display.ts';
 
 import {
     mdiEyeOutline,
@@ -461,6 +469,20 @@ const {
 const settingsStore = useSettingsStore();
 const userStore = useUserStore();
 const accountsStore = useAccountsStore();
+const creditCardCycleStore = useCreditCardCycleStore();
+
+const { getRepaymentSummary, getRepaymentSourceName, getRepaymentLabel, needsRepaymentAttention } = useCreditCardRepaymentDisplayBase();
+
+// Outline the cards that need attention, so an overdue card is recognizable without reading.
+// The outline tone follows the badge tone: red for a bill due today or already overdue.
+function repaymentCardClasses(summary: CreditCardRepaymentStateSummary | null): Record<string, boolean> {
+    const level = summary?.state.level;
+
+    return {
+        'account-card--overdue': level === CreditCardRepaymentUiLevel.Overdue || level === CreditCardRepaymentUiLevel.DueToday,
+        'account-card--urgent': level === CreditCardRepaymentUiLevel.Urgent
+    };
+}
 
 const confirmDialog = useTemplateRef<ConfirmDialogType>('confirmDialog');
 const snackbar = useTemplateRef<SnackBarType>('snackbar');
@@ -531,6 +553,11 @@ function reload(force: boolean): void {
     }).then(() => {
         loading.value = false;
         displayOrderModified.value = false;
+
+        // The billing cycle amounts are what turns "还款日 12/25" into "已逾期 3 天". They are
+        // loaded after the cards are rendered so the list never waits for the extra request, and
+        // the badges upgrade themselves once the amounts arrive.
+        creditCardCycleStore.loadCreditCardCycleAmounts(force).catch(() => {});
 
         if (allAccounts.value) {
             for (const account of allAccounts.value) {
@@ -1009,5 +1036,24 @@ reload(false);
         font-size: 1.25rem;
         color: rgba(var(--v-theme-on-background), var(--v-high-emphasis-opacity));
     }
+}
+
+/* Outline the cards that need attention, so an overdue one is recognizable without reading */
+.account-card--urgent {
+    border-color: rgba(var(--v-theme-warning), 0.55);
+}
+
+.account-card--overdue {
+    border-color: rgba(var(--v-theme-error), 0.6);
+}
+
+/* Marks a physical card that needs attention even while another tab is selected */
+.subaccount-alert-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex: 0 0 auto;
+    margin-inline-start: 6px;
+    background-color: rgb(var(--v-theme-error));
 }
 </style>
