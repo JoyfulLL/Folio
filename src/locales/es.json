@@ -2108,6 +2108,8 @@
     "Certificate of Deposit": "Depósitos a plazo fijo",
     "Balance": "Saldo",
     "Outstanding Balance": "Saldo pendiente",
+    "Previous Unsettled Balance": "Previous Unsettled Balance",
+    "Current Unsettled Balance": "Current Unsettled Balance",
     "Outstanding Debt": "Deuda pendiente",
     "Available Credit": "Crédito disponible",
     "Unable to retrieve account list": "No se puede recuperar la lista de cuentas",

@@ -17,7 +17,14 @@ import { useUserStore } from '@/stores/user.ts';
 import type { BigDecimal } from '@/core/numeral.ts';
 import { type WeekDayValue, KnownDateTimeFormat } from '@/core/datetime.ts';
 import { ThemeType } from '@/core/theme.ts';
-import { ChartValueType, type CalendarChartSourceDataItem } from '@/core/chart.ts';
+import {
+    ChartValueType,
+    getHeatmapColors,
+    getHeatmapLevelThresholds,
+    getHeatmapVisualMapPieces,
+    type CalendarChartSourceDataItem,
+    type HeatmapLevelThresholds
+} from '@/core/chart.ts';
 
 import {
     getObjectOwnFieldCount,
@@ -26,7 +33,6 @@ import {
 import {
     BIG_DECIMAL_ZERO,
     BIG_DECIMAL_POSITIVE_INFINITY,
-    parseBigDecimal,
     isBigDecimal
 } from '@/lib/numeral.ts';
 import { parseDateTimeFromKnownDateTimeFormat } from '@/lib/datetime.ts';
@@ -82,6 +88,7 @@ const dayNames = computed<string[]>(() => getAllMinWeekdayNames());
 const monthNames = computed<string[]>(() => getAllShortMonthNames());
 
 const isDarkMode = computed<boolean>(() => theme.global.name.value === ThemeType.Dark);
+const heatmapColors = computed(() => getHeatmapColors(isDarkMode.value));
 const finalClass = computed<string>(() => {
     let finalClass = '';
 
@@ -154,6 +161,13 @@ const heatMapData = computed<HeatMapData>(() => {
     return ret;
 });
 
+const heatMapLevelThresholds = computed<HeatmapLevelThresholds>(() => {
+    const values: number[] = mapObjectToArray(heatMapData.value.data, item => item.data)
+        .flat()
+        .map(item => item[1]);
+    return getHeatmapLevelThresholds(values);
+});
+
 const chartOptions = computed<object>(() => {
     return {
         tooltip: {
@@ -182,34 +196,18 @@ const chartOptions = computed<object>(() => {
         },
         visualMap: [
             {
-                type: 'continuous',
+                type: 'piecewise',
                 orient: 'horizontal',
                 top: 0,
                 left: 'center',
-                itemHeight: 320,
-                min: heatMapData.value.minValue.toDoubleNumber(),
-                max: heatMapData.value.maxValue.toDoubleNumber(),
-                calculable: true,
-                inRange: {
-                    color: isDarkMode.value ? [ '#1a1a1a', '#c67e48' ] : [ '#faf8f4', '#c67e48' ]
-                },
+                itemWidth: 14,
+                itemHeight: 14,
+                min: heatMapLevelThresholds.value.min,
+                max: heatMapLevelThresholds.value.max,
+                showLabel: false,
+                pieces: getHeatmapVisualMapPieces(heatMapLevelThresholds.value, heatmapColors.value),
                 textStyle: {
-                    color: isDarkMode.value ? '#888' : '#666'
-                },
-                formatter: (value: number) => {
-                    if (!props.showValue) {
-                        return '';
-                    }
-
-                    let actualValue: BigDecimal = parseBigDecimal(value);
-
-                    if (value === heatMapData.value.minValue.toDoubleNumber()) {
-                        actualValue = heatMapData.value.minValue;
-                    } else if (value === heatMapData.value.maxValue.toDoubleNumber()) {
-                        actualValue = heatMapData.value.maxValue;
-                    }
-
-                    return formatChartValueToLocalizedNumerals(actualValue, props.valueType, props.defaultCurrency);
+                    color: heatmapColors.value.axisLabel
                 }
             }
         ],
@@ -222,8 +220,10 @@ const chartOptions = computed<object>(() => {
                 right: 20,
                 cellSize: ['auto', 20],
                 itemStyle: {
-                    color: isDarkMode.value ? '#060504' : '#ffffff',
-                    borderColor: isDarkMode.value ? '#4f4f4f' : '#e1e6f2'
+                    color: heatmapColors.value.emptyCell,
+                    borderColor: heatmapColors.value.cellBorder,
+                    borderWidth: 2,
+                    borderRadius: 2
                 },
                 splitLine: {
                     show: false
@@ -231,15 +231,15 @@ const chartOptions = computed<object>(() => {
                 dayLabel: {
                     firstDay: firstDayOfWeek.value,
                     nameMap: dayNames.value,
-                    color: isDarkMode.value ? '#888' : '#666'
+                    color: heatmapColors.value.axisLabel
                 },
                 monthLabel: {
                     nameMap: monthNames.value,
-                    color: isDarkMode.value ? '#888' : '#666'
+                    color: heatmapColors.value.axisLabel
                 },
                 yearLabel: {
                     formatter: item.displayYear,
-                    color: isDarkMode.value ? '#888' : '#666'
+                    color: heatmapColors.value.axisLabel
                 }
             };
         }),

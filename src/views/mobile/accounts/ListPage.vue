@@ -96,7 +96,10 @@
                             <div class="nested-list-item-title">
                                 <span>{{ account.name }}</span>
                                 <div class="item-footer" v-if="account.comment">{{ account.comment }}</div>
-                                <div class="item-footer" v-if="getCreditCardRepaymentStatus(account)?.paid">{{ tt('pageSpecific.accountListPage.repaid') }}</div>
+                                <div class="item-footer account-repayment-status" :class="`account-repayment-status--${getRepaymentTone(getRepaymentSummary(account)?.state.level)}`"
+                                     v-if="shouldShowRepaymentBadge(getRepaymentSummary(account))">
+                                    {{ getRepaymentLabel(getRepaymentSummary(account)) }}
+                                </div>
                             </div>
                             <div class="nested-list-item-after" v-if="account.type === AccountType.MultiSubAccounts.type">
                                 <span>{{ accountBalanceOrAvailableCredit(account, undefined, showAvailableCreditForCreditCard, showAccountBalance) }}</span>
@@ -251,10 +254,12 @@ import type { Router } from 'framework7/types';
 import { useI18n } from '@/locales/helpers.ts';
 import { useI18nUIComponents, showLoading, hideLoading } from '@/lib/ui/mobile.ts';
 import { useAccountListPageBase } from '@/views/base/accounts/AccountListPageBase.ts';
+import { useCreditCardRepaymentDisplayBase } from '@/views/base/accounts/CreditCardRepaymentDisplayBase.ts';
 
 import { useRootStore } from '@/stores/index.ts';
 import { useSettingsStore } from '@/stores/setting.ts';
 import { useAccountsStore } from '@/stores/account.ts';
+import { useCreditCardCycleStore } from '@/stores/credit_card_cycle.ts';
 
 import { TextDirection } from '@/core/text.ts';
 import { AccountType, AccountCategory, CreditCardAmountDisplayType } from '@/core/account.ts';
@@ -291,6 +296,9 @@ const {
 const rootStore = useRootStore();
 const settingsStore = useSettingsStore();
 const accountsStore = useAccountsStore();
+const creditCardCycleStore = useCreditCardCycleStore();
+
+const { getRepaymentSummary, getRepaymentLabel, getRepaymentTone, shouldShowRepaymentBadge } = useCreditCardRepaymentDisplayBase();
 
 const loadingError = ref<unknown | null>(null);
 const sortable = ref<boolean>(false);
@@ -369,6 +377,10 @@ function reload(done?: () => void): void {
         force: force
     }).then(() => {
         done?.();
+
+        // Loaded after the list is rendered: the amounts are what tells an overdue bill apart
+        // from a repaid one, and the badges update themselves once they arrive.
+        creditCardCycleStore.loadCreditCardCycleAmounts(force).catch(() => {});
 
         if (force) {
             showToast('Account list has been updated');
@@ -500,8 +512,8 @@ function getSubAccountFooter(account: Account): string {
         parts.push(account.comment);
     }
 
-    if (getCreditCardRepaymentStatus(account)?.paid) {
-        parts.push(tt('pageSpecific.accountListPage.repaid'));
+    if (shouldShowRepaymentBadge(getRepaymentSummary(account))) {
+        parts.push(getRepaymentLabel(getRepaymentSummary(account)));
     }
 
     return parts.join(' · ');
@@ -793,5 +805,18 @@ init();
             font-weight: bold;
         }
     }
+}
+
+.account-repayment-status--success {
+    color: var(--f7-color-success);
+}
+
+.account-repayment-status--warning {
+    color: var(--f7-color-warning);
+}
+
+.account-repayment-status--error {
+    color: var(--f7-color-red);
+    font-weight: 600;
 }
 </style>

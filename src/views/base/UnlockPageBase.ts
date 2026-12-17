@@ -40,11 +40,11 @@ export function useUnlockPageBase() {
         return !!pinCode && pinCode.length === 6;
     }
 
-    function doAfterUnlocked(): void {
+    async function doAfterUnlocked(): Promise<void> {
         transactionsStore.initTransactionDraft();
-        tokensStore.refreshTokenAndRevokeOldToken().then(response => {
+        tokensStore.refreshTokenAndRevokeOldToken().then(async response => {
             if (response.user) {
-                const localeDefaultSettings = setLanguage(response.user.language);
+                const localeDefaultSettings = await setLanguage(response.user.language);
                 settingsStore.updateLocalizedDefaultSettings(localeDefaultSettings);
 
                 setExpenseAndIncomeAmountColor(response.user.expenseAmountColor, response.user.incomeAmountColor);
@@ -63,11 +63,11 @@ export function useUnlockPageBase() {
         });
     }
 
-    function doRelogin(): void {
+    async function doRelogin(): Promise<void> {
         rootStore.forceLogout();
         settingsStore.clearAppSettings();
 
-        const localeDefaultSettings = initLocale(userStore.currentUserLanguage, settingsStore.appSettings.timeZone);
+        const localeDefaultSettings = await initLocale(userStore.currentUserLanguage, settingsStore.appSettings.timeZone);
         settingsStore.updateLocalizedDefaultSettings(localeDefaultSettings);
 
         setExpenseAndIncomeAmountColor(userStore.currentUserExpenseAmountColor, userStore.currentUserIncomeAmountColor);

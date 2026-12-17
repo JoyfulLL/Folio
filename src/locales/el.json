@@ -2108,6 +2108,8 @@
     "Certificate of Deposit": "Προθεσμιακή κατάθεση",
     "Balance": "Υπόλοιπο",
     "Outstanding Balance": "Ανεξόφλητο υπόλοιπο",
+    "Previous Unsettled Balance": "Previous Unsettled Balance",
+    "Current Unsettled Balance": "Current Unsettled Balance",
     "Outstanding Debt": "Ανεξόφλητο χρέος",
     "Available Credit": "Διαθέσιμη πίστωση",
     "Unable to retrieve account list": "Δεν είναι δυνατή η ανάκτηση της λίστας λογαριασμών",

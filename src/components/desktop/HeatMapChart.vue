@@ -16,10 +16,17 @@ import { itemAndIndex } from '@/core/base.ts';
 import { TextDirection } from '@/core/text.ts';
 import type { BigDecimal } from '@/core/numeral.ts';
 import { ThemeType } from '@/core/theme.ts';
-import { type AxisChartSourceDataItem, ChartValueType } from '@/core/chart.ts';
+import {
+    type AxisChartSourceDataItem,
+    ChartValueType,
+    getHeatmapColors,
+    getHeatmapLevelThresholds,
+    getHeatmapVisualMapPieces,
+    type HeatmapLevelThresholds
+} from '@/core/chart.ts';
 
 import { isArray } from '@/lib/common.ts';
-import { BIG_DECIMAL_ZERO, BIG_DECIMAL_POSITIVE_INFINITY, parseBigDecimal } from '@/lib/numeral.ts';
+import { BIG_DECIMAL_ZERO, BIG_DECIMAL_POSITIVE_INFINITY } from '@/lib/numeral.ts';
 
 interface HeatMapData {
     allSeriesNames: string[];
@@ -59,6 +66,7 @@ const {
 
 const textDirection = computed<TextDirection>(() => getCurrentLanguageTextDirection());
 const isDarkMode = computed<boolean>(() => theme.global.name.value === ThemeType.Dark);
+const heatmapColors = computed(() => getHeatmapColors(isDarkMode.value));
 const finalClass = computed<string>(() => {
     let finalClass = '';
 
@@ -157,6 +165,11 @@ const yAxisWidth = computed<number>(() => {
     return width;
 });
 
+const heatMapLevelThresholds = computed<HeatmapLevelThresholds>(() => {
+    const values: number[] = heatMapData.value.data.map(item => item[2]);
+    return getHeatmapLevelThresholds(values);
+});
+
 const chartOptions = computed<object>(() => {
     return {
         tooltip: {
@@ -183,34 +196,18 @@ const chartOptions = computed<object>(() => {
         },
         visualMap: [
             {
-                type: 'continuous',
+                type: 'piecewise',
                 orient: 'horizontal',
                 top: 0,
                 left: 'center',
-                itemHeight: 320,
-                min: heatMapData.value.minValue.toDoubleNumber(),
-                max: heatMapData.value.maxValue.toDoubleNumber(),
-                calculable: true,
-                inRange: {
-                    color: isDarkMode.value ? [ '#1a1a1a', '#c67e48' ] : [ '#faf8f4', '#c67e48' ]
-                },
+                itemWidth: 14,
+                itemHeight: 14,
+                min: heatMapLevelThresholds.value.min,
+                max: heatMapLevelThresholds.value.max,
+                showLabel: false,
+                pieces: getHeatmapVisualMapPieces(heatMapLevelThresholds.value, heatmapColors.value),
                 textStyle: {
-                    color: isDarkMode.value ? '#888' : '#666'
-                },
-                formatter: (value: number) => {
-                    if (!props.showValue) {
-                        return '';
-                    }
-
-                    let actualValue: BigDecimal = parseBigDecimal(value);
-
-                    if (value === heatMapData.value.minValue.toDoubleNumber()) {
-                        actualValue = heatMapData.value.minValue;
-                    } else if (value === heatMapData.value.maxValue.toDoubleNumber()) {
-                        actualValue = heatMapData.value.maxValue;
-                    }
-
-                    return formatChartValueToLocalizedNumerals(actualValue, props.valueType, props.defaultCurrency);
+                    color: heatmapColors.value.axisLabel
                 }
             }
         ],
@@ -225,7 +222,7 @@ const chartOptions = computed<object>(() => {
                 data: props.allCategoryNames,
                 inverse: textDirection.value === TextDirection.RTL,
                 axisLabel: {
-                    color: isDarkMode.value ? '#888' : '#666'
+                    color: heatmapColors.value.axisLabel
                 }
             }
         ],
@@ -235,7 +232,7 @@ const chartOptions = computed<object>(() => {
                 data: heatMapData.value.allSeriesNames,
                 inverse: true,
                 axisLabel: {
-                    color: isDarkMode.value ? '#888' : '#666'
+                    color: heatmapColors.value.axisLabel
                 }
             }
         ],
@@ -244,6 +241,11 @@ const chartOptions = computed<object>(() => {
                 type: 'heatmap',
                 animation: !props.skeleton,
                 data: heatMapData.value.data,
+                itemStyle: {
+                    borderColor: heatmapColors.value.cellBorder,
+                    borderWidth: 2,
+                    borderRadius: 2
+                },
                 label: {
                     show: props.showValue ?? false,
                     color: isDarkMode.value ? '#eee' : '#333',

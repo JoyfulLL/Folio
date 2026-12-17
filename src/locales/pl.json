@@ -2108,6 +2108,8 @@
     "Certificate of Deposit": "Lokata terminowa",
     "Balance": "Saldo",
     "Outstanding Balance": "Saldo zadłużenia",
+    "Previous Unsettled Balance": "Previous Unsettled Balance",
+    "Current Unsettled Balance": "Current Unsettled Balance",
     "Outstanding Debt": "Pozostałe zadłużenie",
     "Available Credit": "Dostępny limit",
     "Unable to retrieve account list": "Nie można pobrać listy kont",

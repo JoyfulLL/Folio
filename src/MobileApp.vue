@@ -223,17 +223,18 @@ watch(currentNotificationContent, (newValue) => {
     }
 });
 
-let localeDefaultSettings = initLocale(userStore.currentUserLanguage, settingsStore.appSettings.timeZone);
-settingsStore.updateLocalizedDefaultSettings(localeDefaultSettings);
+void initLocale(userStore.currentUserLanguage, settingsStore.appSettings.timeZone).then(localeDefaultSettings => {
+    settingsStore.updateLocalizedDefaultSettings(localeDefaultSettings);
+});
 
 setExpenseAndIncomeAmountColor(userStore.currentUserExpenseAmountColor, userStore.currentUserIncomeAmountColor);
 
 if (isUserLogined()) {
     if (!settingsStore.appSettings.applicationLock || isUserUnlocked()) {
         // refresh token if user is logined
-        tokensStore.refreshTokenAndRevokeOldToken().then(response => {
+        tokensStore.refreshTokenAndRevokeOldToken().then(async response => {
             if (response.user) {
-                localeDefaultSettings = setLanguage(response.user.language);
+                const localeDefaultSettings = await setLanguage(response.user.language);
                 settingsStore.updateLocalizedDefaultSettings(localeDefaultSettings);
 
                 setExpenseAndIncomeAmountColor(response.user.expenseAmountColor, response.user.incomeAmountColor);

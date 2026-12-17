@@ -2108,6 +2108,8 @@
     "Certificate of Deposit": "Депозитный сертификат",
     "Balance": "Баланс",
     "Outstanding Balance": "Невыплаченный остаток",
+    "Previous Unsettled Balance": "Previous Unsettled Balance",
+    "Current Unsettled Balance": "Current Unsettled Balance",
     "Outstanding Debt": "Непогашенный долг",
     "Available Credit": "Доступный кредит",
     "Unable to retrieve account list": "Не удается получить список счетов",

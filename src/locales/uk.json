@@ -2108,6 +2108,8 @@
     "Certificate of Deposit": "Депозитний сертифікат",
     "Balance": "Баланс",
     "Outstanding Balance": "Заборгованість",
+    "Previous Unsettled Balance": "Previous Unsettled Balance",
+    "Current Unsettled Balance": "Current Unsettled Balance",
     "Outstanding Debt": "Непогашений борг",
     "Available Credit": "Доступний кредит",
     "Unable to retrieve account list": "Не вдалося отримати список рахунків",

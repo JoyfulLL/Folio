@@ -2108,6 +2108,8 @@
     "Certificate of Deposit": "வைப்பு சான்றிதழ்",
     "Balance": "இருப்பு",
     "Outstanding Balance": "இருப்பு இருப்பு",
+    "Previous Unsettled Balance": "Previous Unsettled Balance",
+    "Current Unsettled Balance": "Current Unsettled Balance",
     "Outstanding Debt": "நிலுவைக் கடன்",
     "Available Credit": "கிடைக்கக்கூடிய கடன்",
     "Unable to retrieve account list": "கணக்குகளின் பட்டியல்யை பெற முடியவில்லை",

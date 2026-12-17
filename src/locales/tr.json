@@ -2108,6 +2108,8 @@
     "Certificate of Deposit": "Vadeli Mevduat",
     "Balance": "Bakiye",
     "Outstanding Balance": "Kalan Borç Bakiyesi",
+    "Previous Unsettled Balance": "Previous Unsettled Balance",
+    "Current Unsettled Balance": "Current Unsettled Balance",
     "Outstanding Debt": "Ödenmemiş borç",
     "Available Credit": "Kullanılabilir kredi",
     "Unable to retrieve account list": "Hesap listesi alınamadı",

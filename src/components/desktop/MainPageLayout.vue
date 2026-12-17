@@ -294,13 +294,13 @@ function logout(): void {
     logouting.value = true;
     showLoading.value = true;
 
-    rootStore.logout().then(() => {
+    rootStore.logout().then(async () => {
         logouting.value = false;
         showLoading.value = false;
 
         settingsStore.clearAppSettings();
 
-        const localeDefaultSettings = initLocale(userStore.currentUserLanguage, settingsStore.appSettings.timeZone);
+        const localeDefaultSettings = await initLocale(userStore.currentUserLanguage, settingsStore.appSettings.timeZone);
         settingsStore.updateLocalizedDefaultSettings(localeDefaultSettings);
 
         setExpenseAndIncomeAmountColor(userStore.currentUserExpenseAmountColor, userStore.currentUserIncomeAmountColor);

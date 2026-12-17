@@ -2108,6 +2108,8 @@
     "Certificate of Deposit": "Depozit la termen",
     "Balance": "Sold",
     "Outstanding Balance": "Sold restant",
+    "Previous Unsettled Balance": "Previous Unsettled Balance",
+    "Current Unsettled Balance": "Current Unsettled Balance",
     "Outstanding Debt": "Datorie restantă",
     "Available Credit": "Credit disponibil",
     "Unable to retrieve account list": "Nu s-a putut obține lista conturilor",

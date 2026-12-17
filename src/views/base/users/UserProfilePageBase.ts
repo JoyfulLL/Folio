@@ -192,7 +192,7 @@ export function useUserProfilePageBase() {
         newProfile.value.fillFrom(oldProfile.value);
     }
 
-    function doAfterProfileUpdate(user: UserBasicInfo): void {
+    async function doAfterProfileUpdate(user: UserBasicInfo): Promise<void> {
         if (user) {
             if (user.firstDayOfWeek !== oldProfile.value.firstDayOfWeek) {
                 overviewStore.resetTransactionOverview();
@@ -200,7 +200,7 @@ export function useUserProfilePageBase() {
 
             setCurrentUserProfile(user);
 
-            const localeDefaultSettings = setLanguage(user.language);
+            const localeDefaultSettings = await setLanguage(user.language);
             settingsStore.updateLocalizedDefaultSettings(localeDefaultSettings);
 
             setExpenseAndIncomeAmountColor(user.expenseAmountColor, user.incomeAmountColor);

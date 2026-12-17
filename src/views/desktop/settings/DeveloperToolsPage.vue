@@ -143,9 +143,9 @@ function saveLanguageConfigurationFile(): void {
     startDownloadFile('lang.json', KnownFileType.JSON.createBlob(currentLanguageConfigJson.value));
 }
 
-function applyPreview(): void {
+async function applyPreview(): Promise<void> {
     try {
-        previewLanguage(currentLanguageConfigJson.value, currentLanguageTextDirection.value);
+        await previewLanguage(currentLanguageConfigJson.value, currentLanguageTextDirection.value);
         snackbar.value?.showMessage('Language preview applied. You can navigate to other pages to check the result.');
     } catch (ex) {
         logger.error('failed to apply language preview', ex);
@@ -153,9 +153,9 @@ function applyPreview(): void {
     }
 }
 
-function restorePreview(): void {
+async function restorePreview(): Promise<void> {
     try {
-        restoreLanguagePreview();
+        await restoreLanguagePreview();
         currentLanguageConfigJson.value = getCurrentLanguageMessagesJson();
         currentLanguageTextDirection.value = getCurrentLanguageTextDirection();
         snackbar.value?.showMessage('Built-in language configuration restored');

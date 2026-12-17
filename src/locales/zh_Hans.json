@@ -1578,6 +1578,22 @@
             "availableBalance": "可用额度",
             "markAsRepaid": "标记为已还款",
             "repaid": "已还款"
+        },
+        "creditCardRepayment": {
+            "dueToday": "今天到期",
+            "daysLeft": "剩 {days} 天",
+            "repaymentDate": "还款日 {date}",
+            "overdue": "已逾期 {days} 天",
+            "pendingCards": "{count} 张待还款",
+            "nearestDeadline": "最近 {date}",
+            "nearestOverdue": "最近已逾期 {days} 天",
+            "allClear": "本期已全部还清",
+            "prioritizeTip": "将需要还款的卡片排在前面",
+            "dueTodayTip": "{date} 到期的账单需要今天还款",
+            "dueInDaysTip": "还款日 {date}，还剩 {days} 天",
+            "overdueTip": "{date} 到期的账单已逾期 {days} 天",
+            "repaidTip": "{date} 到期的账单已还清",
+            "repaidManuallyTip": "{date} 到期的账单已标记为还款"
         }
     },
     "Credit card bill has been marked as repaid": "账单已标记为还款",
@@ -2108,6 +2124,8 @@
     "Certificate of Deposit": "定期存款",
     "Balance": "余额",
     "Outstanding Balance": "未清余额",
+    "Previous Unsettled Balance": "上期未结清",
+    "Current Unsettled Balance": "本期未结清",
     "Outstanding Debt": "未清欠款",
     "Available Credit": "可用额度",
     "Unable to retrieve account list": "无法获取账户列表",

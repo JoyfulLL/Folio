@@ -2108,6 +2108,8 @@
     "Certificate of Deposit": "ใบรับฝากเงิน",
     "Balance": "ยอดคงเหลือ",
     "Outstanding Balance": "ยอดค้างชำระ",
+    "Previous Unsettled Balance": "Previous Unsettled Balance",
+    "Current Unsettled Balance": "Current Unsettled Balance",
     "Outstanding Debt": "หนี้คงค้าง",
     "Available Credit": "เครดิตที่ใช้ได้",
     "Unable to retrieve account list": "ไม่สามารถดึงรายการบัญชีได้",

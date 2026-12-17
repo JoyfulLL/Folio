@@ -75,12 +75,12 @@
 
                 <v-card-text class="liabilities-summary pt-0">
                     <div class="d-flex align-center flex-wrap">
-                        <span class="liabilities-summary__label">{{ tt('Outstanding Balance') }}</span>
-                        <span class="liabilities-summary__amount ms-3">{{ totalLiabilities }}</span>
-                        <template v-if="totalAvailableCredit">
+                        <span class="liabilities-summary__label">{{ tt('Previous Unsettled Balance') }}</span>
+                        <span class="liabilities-summary__amount ms-3">{{ hasPreviousCycleAmounts ? totalPreviousUnsettledBalance : totalLiabilities }}</span>
+                        <template v-if="hasCurrentCycleAmounts ? totalCurrentUnsettledBalance : totalAvailableCredit">
                             <v-divider vertical class="mx-3 my-1" />
-                            <span class="liabilities-summary__label">{{ tt('Available Credit') }}</span>
-                            <span class="liabilities-summary__amount ms-3">{{ totalAvailableCredit }}</span>
+                            <span class="liabilities-summary__label">{{ tt('Current Unsettled Balance') }}</span>
+                            <span class="liabilities-summary__amount ms-3">{{ hasCurrentCycleAmounts ? totalCurrentUnsettledBalance : totalAvailableCredit }}</span>
                         </template>
                     </div>
                 </v-card-text>
@@ -101,10 +101,21 @@
                             <ItemIcon icon-type="account" :icon-id="section.category.defaultAccountIconId" />
                             <span class="liability-section__title">{{ tt(section.category.name) }}</span>
                             <span class="liability-section__balance">{{ accountCategoryTotalBalance(section.category, false) }}</span>
+                            <button type="button" class="liability-section__repayment"
+                                    :class="`liability-section__repayment--${repaymentSummaryTone(section.repayment)}`"
+                                    v-if="section.repayment.pendingCount || section.repayment.allClear"
+                                    :aria-label="tt('pageSpecific.creditCardRepayment.prioritizeTip')"
+                                    :aria-pressed="prioritizeRepayment"
+                                    @click="prioritizeRepayment = !prioritizeRepayment">
+                                <v-icon :icon="section.repayment.pendingCount ? mdiBellOutline : mdiCheckCircleOutline" size="14" class="me-1" />
+                                <span>{{ repaymentSectionSummary(section.repayment) }}</span>
+                                <v-tooltip activator="parent" location="bottom">{{ tt('pageSpecific.creditCardRepayment.prioritizeTip') }}</v-tooltip>
+                            </button>
                         </header>
 
                         <div class="liability-accounts-grid">
                             <v-card border class="liability-account-card h-100 d-flex flex-column"
+                                    :class="repaymentCardClasses(getRepaymentSummary(account, activeSubAccount[account.id]))"
                                     v-for="account in section.accounts" :key="account.id">
                                 <template #title>
                                     <div class="d-flex align-center">
@@ -116,6 +127,10 @@
                                             :hidden-status="account.hidden" />
                                         <span class="liability-account-card__name text-truncate ms-2">{{ account.name }}</span>
                                         <small class="liability-account-card__currency text-truncate ms-2">{{ accountCurrency(account) }}</small>
+                                        <v-spacer />
+                                        <CreditCardRepaymentBadge class="ms-2"
+                                                                  :summary="getRepaymentSummary(account, activeSubAccount[account.id])"
+                                                                  :source-name="getRepaymentSourceName(getRepaymentSummary(account, activeSubAccount[account.id]), account)" />
                                     </div>
 
                                     <div class="mt-4" v-if="account.type === AccountType.MultiSubAccounts.type">
@@ -137,6 +152,9 @@
                                                     <ItemIcon size="1.5rem" :icon-type="getAccountIconType(subAccount.iconType)" :icon-id="subAccount.icon"
                                                               :color="subAccount.color" :hidden-status="subAccount.hidden" />
                                                     <span class="ms-2">{{ subAccount.name }}</span>
+                                                    <span class="subaccount-alert-dot" v-if="needsRepaymentAttention(subAccount)">
+                                                        <v-tooltip activator="parent" location="bottom">{{ getRepaymentLabel(getRepaymentSummary(subAccount)) }}</v-tooltip>
+                                                    </span>
                                                 </v-btn>
                                             </template>
                                         </v-btn-toggle>
@@ -159,13 +177,13 @@
 
                                         <div class="liability-account-card__balances">
                                             <div class="liability-account-card__balance-item">
-                                                <span class="liability-account-card__balance-label">{{ account.category === AccountCategory.CreditCard.type ? tt('Outstanding Balance') : tt('Outstanding Debt') }}</span>
-                                                <span class="liability-account-card__balance-value">{{ accountBalance(account, activeSubAccount[account.id], showAccountBalance) }}</span>
+                                                <span class="liability-account-card__balance-label">{{ account.category === AccountCategory.CreditCard.type ? tt('Previous Unsettled Balance') : tt('Outstanding Debt') }}</span>
+                                                <span class="liability-account-card__balance-value">{{ account.category === AccountCategory.CreditCard.type ? previousUnsettledBalance(account, activeSubAccount[account.id], showAccountBalance) : accountBalance(account, activeSubAccount[account.id], showAccountBalance) }}</span>
                                             </div>
                                             <div class="liability-account-card__balance-item"
-                                                 v-if="account.category === AccountCategory.CreditCard.type && availableCredit(account)">
-                                                <span class="liability-account-card__balance-label">{{ tt('Available Credit') }}</span>
-                                                <span class="liability-account-card__balance-value">{{ availableCredit(account) }}</span>
+                                                 v-if="account.category === AccountCategory.CreditCard.type && currentUnsettledBalance(account, activeSubAccount[account.id], showAccountBalance)">
+                                                <span class="liability-account-card__balance-label">{{ tt('Current Unsettled Balance') }}</span>
+                                                <span class="liability-account-card__balance-value">{{ currentUnsettledBalance(account, activeSubAccount[account.id], showAccountBalance) }}</span>
                                             </div>
                                         </div>
                                     </div>
@@ -183,21 +201,32 @@
 
 <script setup lang="ts">
 import SnackBar from '@/components/desktop/SnackBar.vue';
+import CreditCardRepaymentBadge from '@/components/desktop/CreditCardRepaymentBadge.vue';
 
 import { computed, ref, useTemplateRef } from 'vue';
 
 import { useI18n } from '@/locales/helpers.ts';
 import { useAccountListPageBase } from '@/views/base/accounts/AccountListPageBase.ts';
+import { useCreditCardRepaymentDisplayBase } from '@/views/base/accounts/CreditCardRepaymentDisplayBase.ts';
 
 import { useSettingsStore } from '@/stores/setting.ts';
 import { useAccountsStore } from '@/stores/account.ts';
+import { useExchangeRatesStore } from '@/stores/exchangeRates.ts';
+import { useCreditCardCycleStore } from '@/stores/credit_card_cycle.ts';
 
 import { AccountCategory, AccountType } from '@/core/account.ts';
 import type { Account } from '@/models/account.ts';
+import type { BigDecimal } from '@/core/numeral.ts';
 
+import { DISPLAY_HIDDEN_AMOUNT } from '@/consts/numeral.ts';
+import { isDefined } from '@/lib/common.ts';
+import { BIG_DECIMAL_ZERO } from '@/lib/numeral.ts';
 import { getAccountIconType } from '@/lib/icon.ts';
+import { CREDIT_CARD_REPAYMENT_LEVEL_PRIORITY, CreditCardRepaymentUiLevel, type CreditCardRepaymentStateSummary } from '@/lib/credit_card_repayment_display.ts';
 
 import {
+    mdiBellOutline,
+    mdiCheckCircleOutline,
     mdiEyeOffOutline,
     mdiEyeOutline,
     mdiListBoxOutline,
@@ -206,9 +235,11 @@ import {
 
 type SnackBarType = InstanceType<typeof SnackBar>;
 
-const { tt, getCurrencyName, joinMultiText } = useI18n();
+const { tt, getCurrencyName, joinMultiText, formatAmountToLocalizedNumeralsWithCurrency } = useI18n();
 const settingsStore = useSettingsStore();
 const accountsStore = useAccountsStore();
+const exchangeRatesStore = useExchangeRatesStore();
+const creditCardCycleStore = useCreditCardCycleStore();
 
 const {
     loading,
@@ -218,19 +249,25 @@ const {
     allAccounts,
     allCategorizedAccountsMap,
     allAccountCount,
+    defaultCurrency,
     netAssets,
     totalAssets,
     totalLiabilities,
     accountCategoryTotalBalance,
-    accountBalance,
-    accountOrSubAccountAvailableCredit
+    accountBalance
 } = useAccountListPageBase();
 
 const hideAccountCategoriesWithoutAccounts = computed<boolean>(() => settingsStore.appSettings.hideCategoriesWithoutAccounts);
 
+const { getRepaymentSummary, getRepaymentSourceName, getRepaymentLabel, getRepaymentTone, getPendingSummary, needsRepaymentAttention, formatRepaymentDate } = useCreditCardRepaymentDisplayBase();
+
 const snackbar = useTemplateRef<SnackBarType>('snackbar');
 
 const activeSubAccount = ref<Record<string, string>>({});
+
+// Cards with a bill that needs attention are usually what the liabilities page is opened for, so
+// the summary in the section header doubles as a switch that floats them to the front.
+const prioritizeRepayment = ref<boolean>(false);
 
 // All liability categories (credit card, debt account) in their configured display order
 const liabilityCategories = computed<AccountCategory[]>(() =>
@@ -239,24 +276,214 @@ const liabilityCategories = computed<AccountCategory[]>(() =>
 
 const totalAvailableCredit = computed<string>(() => accountCategoryTotalBalance(AccountCategory.CreditCard, true));
 
+const hasPreviousCycleAmounts = computed<boolean>(() => Object.keys(creditCardCycleStore.previousCycleAmounts).length > 0);
+const hasCurrentCycleAmounts = computed<boolean>(() => Object.keys(creditCardCycleStore.currentCycleAmounts).length > 0);
+
+function getCycleAmount(amounts: Record<string, BigDecimal>, account: Account, currentSubAccountId: string | undefined): { amount: BigDecimal; currency: string } | null {
+    if (currentSubAccountId && account.subAccounts) {
+        const subAccount = account.getSubAccount(currentSubAccountId);
+
+        if (!subAccount) {
+            return null;
+        }
+
+        const subAccountAmount = amounts[subAccount.id];
+
+        if (!isDefined(subAccountAmount)) {
+            return null;
+        }
+
+        return { amount: subAccountAmount, currency: subAccount.currency };
+    }
+
+    if (account.type === AccountType.MultiSubAccounts.type) {
+        let total: BigDecimal = BIG_DECIMAL_ZERO;
+
+        for (const subAccount of account.subAccounts || []) {
+            const subAccountAmount = amounts[subAccount.id];
+
+            if (!isDefined(subAccountAmount)) {
+                continue;
+            }
+
+            const convertedAmount = exchangeRatesStore.getExchangedAmount(subAccountAmount, subAccount.currency, defaultCurrency.value);
+
+            if (convertedAmount) {
+                total = total.add(convertedAmount);
+            }
+        }
+
+        return { amount: total, currency: defaultCurrency.value };
+    }
+
+    const accountAmount = amounts[account.id];
+
+    if (!isDefined(accountAmount)) {
+        return null;
+    }
+
+    return { amount: accountAmount, currency: account.currency };
+}
+
+function formatCycleAmount(amounts: Record<string, BigDecimal>, account: Account, currentSubAccountId: string | undefined, showBalance: boolean): string | null {
+    const result = getCycleAmount(amounts, account, currentSubAccountId);
+
+    if (!result) {
+        return null;
+    }
+
+    if (!showBalance) {
+        return formatAmountToLocalizedNumeralsWithCurrency(DISPLAY_HIDDEN_AMOUNT, result.currency);
+    }
+
+    return formatAmountToLocalizedNumeralsWithCurrency(result.amount, result.currency);
+}
+
+function totalCycleAmount(amounts: Record<string, BigDecimal>): string {
+    if (!showAccountBalance.value) {
+        return formatAmountToLocalizedNumeralsWithCurrency(DISPLAY_HIDDEN_AMOUNT, defaultCurrency.value);
+    }
+
+    let total: BigDecimal = BIG_DECIMAL_ZERO;
+
+    for (const account of allAccounts.value) {
+        if (account.category !== AccountCategory.CreditCard.type) {
+            continue;
+        }
+
+        const result = getCycleAmount(amounts, account, undefined);
+
+        if (!result) {
+            continue;
+        }
+
+        if (result.currency === defaultCurrency.value) {
+            total = total.add(result.amount);
+        } else {
+            const convertedAmount = exchangeRatesStore.getExchangedAmount(result.amount, result.currency, defaultCurrency.value);
+
+            if (convertedAmount) {
+                total = total.add(convertedAmount);
+            }
+        }
+    }
+
+    return formatAmountToLocalizedNumeralsWithCurrency(total, defaultCurrency.value);
+}
+
+const totalPreviousUnsettledBalance = computed<string>(() => totalCycleAmount(creditCardCycleStore.previousCycleAmounts));
+const totalCurrentUnsettledBalance = computed<string>(() => totalCycleAmount(creditCardCycleStore.currentCycleAmounts));
+
+function previousUnsettledBalance(account: Account, currentSubAccountId: string | undefined, showBalance: boolean): string | null {
+    const amount = formatCycleAmount(creditCardCycleStore.previousCycleAmounts, account, currentSubAccountId, showBalance);
+
+    return amount !== null ? amount : accountBalance(account, currentSubAccountId, showBalance);
+}
+
+function currentUnsettledBalance(account: Account, currentSubAccountId: string | undefined, showBalance: boolean): string | null {
+    return formatCycleAmount(creditCardCycleStore.currentCycleAmounts, account, currentSubAccountId, showBalance);
+}
+
+interface SectionRepaymentSummary {
+    pendingCount: number;
+    nearest: CreditCardRepaymentStateSummary | null;
+    // Every card of the section has been settled, which deserves a quiet confirmation instead of
+    // no feedback at all
+    allClear: boolean;
+}
+
 interface LiabilitySection {
     category: AccountCategory;
     accounts: Account[];
+    repayment: SectionRepaymentSummary;
 }
 
 const liabilitySections = computed<LiabilitySection[]>(() => {
     const sections: LiabilitySection[] = [];
 
     for (const category of liabilityCategories.value) {
-        const accounts = visibleAccountsOfCategory(category);
+        let accounts = visibleAccountsOfCategory(category);
 
-        if (accounts.length) {
-            sections.push({ category, accounts });
+        if (!accounts.length) {
+            continue;
         }
+
+        let repayment: SectionRepaymentSummary = { pendingCount: 0, nearest: null, allClear: false };
+
+        if (category.type === AccountCategory.CreditCard.type) {
+            repayment = sectionRepaymentSummary(accounts);
+
+            if (prioritizeRepayment.value) {
+                accounts = sortAccountsByRepaymentUrgency(accounts);
+            }
+        }
+
+        sections.push({ category, accounts, repayment });
     }
 
     return sections;
 });
+
+function sectionRepaymentSummary(accounts: Account[]): SectionRepaymentSummary {
+    const { pendingCount, nearest } = getPendingSummary(accounts);
+    const hasSettledCard = accounts.some(account => {
+        const summary = getRepaymentSummary(account, activeSubAccount.value[account.id]);
+
+        return !!summary && (summary.state.level === CreditCardRepaymentUiLevel.Paid || summary.state.level === CreditCardRepaymentUiLevel.NoBill);
+    });
+
+    return { pendingCount, nearest, allClear: !pendingCount && hasSettledCard };
+}
+
+// Rank by the most urgent physical card of each account, never by the one the user happens to
+// have selected: switching the sub-account tab changes what the badge says, but it must not move
+// the whole card out from under them.
+function sortAccountsByRepaymentUrgency(accounts: Account[]): Account[] {
+    return [...accounts].sort((left, right) => {
+        const leftSummary = getRepaymentSummary(left);
+        const rightSummary = getRepaymentSummary(right);
+        const leftPriority = leftSummary ? CREDIT_CARD_REPAYMENT_LEVEL_PRIORITY[leftSummary.state.level] : -1;
+        const rightPriority = rightSummary ? CREDIT_CARD_REPAYMENT_LEVEL_PRIORITY[rightSummary.state.level] : -1;
+
+        if (leftPriority !== rightPriority) {
+            return rightPriority - leftPriority;
+        }
+
+        return (leftSummary?.state.daysLeft ?? 0) - (rightSummary?.state.daysLeft ?? 0);
+    });
+}
+
+function repaymentSectionSummary(summary: SectionRepaymentSummary): string {
+    if (summary.pendingCount) {
+        const nearest = summary.nearest;
+        const parts = [tt('pageSpecific.creditCardRepayment.pendingCards', { count: summary.pendingCount })];
+
+        if (nearest) {
+            parts.push(nearest.state.level === CreditCardRepaymentUiLevel.Overdue
+                ? tt('pageSpecific.creditCardRepayment.nearestOverdue', { days: Math.abs(nearest.state.daysLeft) })
+                : tt('pageSpecific.creditCardRepayment.nearestDeadline', { date: formatRepaymentDate(nearest.state.scheduledDate) }));
+        }
+
+        return parts.join(' · ');
+    }
+
+    return tt('pageSpecific.creditCardRepayment.allClear');
+}
+
+function repaymentSummaryTone(summary: SectionRepaymentSummary): string {
+    return summary.nearest ? getRepaymentTone(summary.nearest.state.level) : 'success';
+}
+
+// A card only gets an outline when it actually needs attention, so that the grid stays quiet.
+// The outline tone follows the badge tone: red for a bill due today or already overdue.
+function repaymentCardClasses(summary: CreditCardRepaymentStateSummary | null): Record<string, boolean> {
+    const level = summary?.state.level;
+
+    return {
+        'liability-account-card--overdue': level === CreditCardRepaymentUiLevel.Overdue || level === CreditCardRepaymentUiLevel.DueToday,
+        'liability-account-card--urgent': level === CreditCardRepaymentUiLevel.Urgent
+    };
+}
 
 const hasAnyLiability = computed<boolean>(() => liabilitySections.value.length > 0);
 
@@ -290,16 +517,12 @@ function accountDefaultIconId(account: Account): string | undefined {
     return AccountCategory.valueOf(account.category)?.defaultAccountIconId;
 }
 
-function availableCredit(account: Account): string | null {
-    return accountOrSubAccountAvailableCredit(account, activeSubAccount.value[account.id], showAccountBalance.value);
-}
-
 function reload(force: boolean): void {
     loading.value = true;
 
     accountsStore.loadAllAccounts({
         force: force
-    }).then(() => {
+    }).then(() => creditCardCycleStore.loadCreditCardCycleAmounts(force)).then(() => {
         loading.value = false;
 
         if (allAccounts.value) {
@@ -375,6 +598,36 @@ reload(false);
     color: rgba(var(--v-theme-on-background), var(--v-medium-emphasis-opacity));
 }
 
+.liability-section__repayment {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 4px 10px;
+    border: none;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 500;
+    line-height: 1.25rem;
+    cursor: pointer;
+    background-color: rgba(var(--v-theme-on-surface), 0.08);
+    color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+}
+
+.liability-section__repayment--success {
+    background-color: rgba(var(--v-theme-success), 0.14);
+    color: rgb(var(--v-theme-success-darken-1));
+}
+
+.liability-section__repayment--warning {
+    background-color: rgba(var(--v-theme-warning), 0.16);
+    color: rgb(var(--v-theme-warning-darken-1));
+}
+
+.liability-section__repayment--error {
+    background-color: rgba(var(--v-theme-error), 0.16);
+    color: rgb(var(--v-theme-error-darken-1));
+}
+
 .liability-accounts-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
@@ -387,6 +640,15 @@ reload(false);
         padding-top: 0.875rem;
         padding-bottom: 0.875rem;
     }
+}
+
+/* A card that needs action is outlined, so the urgent ones can be found without reading badges */
+.liability-account-card--urgent {
+    border-color: rgba(var(--v-theme-warning), 0.55);
+}
+
+.liability-account-card--overdue {
+    border-color: rgba(var(--v-theme-error), 0.6);
 }
 
 .liability-account-card__name {
@@ -423,6 +685,17 @@ reload(false);
 
 .liability-account-card__subaccounts.v-btn-toggle > .v-btn {
     flex: 0 0 auto;
+}
+
+/* Marks a physical card that needs attention even while another tab is selected, so the account
+   card can keep its position without hiding which sibling is urgent */
+.subaccount-alert-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex: 0 0 auto;
+    margin-inline-start: 6px;
+    background-color: rgb(var(--v-theme-error));
 }
 
 .liability-account-card__footer {
