@@ -213,7 +213,7 @@
                     <f7-block :style="{ height: getTransactionMonthListHeight(transactionMonthList) }"
                               v-if="isTransactionMonthListInvisible(transactionMonthList)" />
                     <f7-list strong inset dividers media-list accordion-list
-                             class="transaction-info-list transaction-month-list combination-list-content"
+                             class="transaction-info-list transaction-month-list combination-list-content folio-transaction-list"
                              :id="getTransactionMonthListDomId(transactionMonthList.yearDashMonth)"
                              v-if="!isTransactionMonthListInvisible(transactionMonthList) && (pageType === TransactionListPageType.List.type || pageType === TransactionListPageType.Calendar.type)"
                     >
@@ -1578,6 +1578,26 @@ init();
 <style>
 .transaction-list-toolbar .toolbar-inner {
     padding-inline-end: 8px;
+}
+
+.folio-transaction-list {
+    border-radius: var(--f7-list-inset-border-radius);
+    box-shadow: var(--folio-card-shadow);
+}
+
+.combination-list-wrapper .block-title {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    /** The sticky blur paints the element's box, so give it the same top radius
+        as the card below; otherwise scrolling shows square top corners. **/
+    border-radius: var(--f7-list-inset-border-radius) var(--f7-list-inset-border-radius) 0 0;
+    -webkit-backdrop-filter: saturate(180%) blur(12px);
+    backdrop-filter: saturate(180%) blur(12px);
+}
+
+.folio-transaction-list .item-after {
+    font-variant-numeric: tabular-nums;
 }
 
 .list.transaction-amount-list .transaction-amount-statistics {

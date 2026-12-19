@@ -55,15 +55,15 @@
                 <f7-button class="numpad-button numpad-button-function no-right-border" @pointerup="setSymbol('+')">
                     <span class="numpad-button-text numpad-button-text-normal">&plus;</span>
                 </f7-button>
-                <f7-button class="numpad-button numpad-button-num" @pointerup="inputDecimalSeparator()"
-                        v-if="supportDecimalSeparator">
+                <!-- The decimal separator must always be reachable. Previously this slot was
+                     swapped for a "00" key whenever the account currency had zero decimals,
+                     which took the decimal point away from the add-transaction pad. The "00"
+                     shortcut now lives on a long-press of the 0 key instead. -->
+                <f7-button class="numpad-button numpad-button-num" @pointerup="inputDecimalSeparator()">
                     <span class="numpad-button-text numpad-button-text-normal">{{ decimalSeparator }}</span>
                 </f7-button>
-                <f7-button class="numpad-button numpad-button-num" @pointerup="inputDoubleNum(0)"
-                        v-if="!supportDecimalSeparator">
-                    <span class="numpad-button-text numpad-button-text-normal">{{ `${digits[0]}${digits[0]}` }}</span>
-                </f7-button>
-                <f7-button class="numpad-button numpad-button-num" @pointerup="inputNum(0)">
+                <f7-button class="numpad-button numpad-button-num" @pointerup="inputNum(0)"
+                           @taphold="inputDoubleNum(0)">
                     <span class="numpad-button-text numpad-button-text-normal">{{ digits[0] }}</span>
                 </f7-button>
                 <f7-button class="numpad-button numpad-button-num" :aria-label="tt('Delete')" @pointerup="backspace" @taphold="clear()">
@@ -87,7 +87,6 @@ import { useI18nUIComponents, isiOS } from '@/lib/ui/mobile.ts';
 
 import { type BigDecimal, NumeralSystem } from '@/core/numeral.ts';
 import { AMOUNT_FACTOR } from '@/consts/numeral.ts';
-import { ALL_CURRENCIES } from '@/consts/currency.ts';
 import { isNumber } from '@/lib/common.ts';
 import { BIG_DECIMAL_ZERO, parseBigDecimal, isBigDecimal } from '@/lib/numeral.ts';
 import logger from '@/lib/logger.ts';
@@ -131,14 +130,6 @@ const numeralSystem = computed<NumeralSystem>(() => getCurrentNumeralSystemType(
 
 const digits = computed<string[]>(() => getAllLocalizedDigits());
 const decimalSeparator = computed<string>(() => getCurrentDecimalSeparator());
-
-const supportDecimalSeparator = computed<boolean>(() => {
-    if (!props.currency || !ALL_CURRENCIES[props.currency] || !isNumber(ALL_CURRENCIES[props.currency]!.fraction)) {
-        return true;
-    }
-
-    return (ALL_CURRENCIES[props.currency]!.fraction as number) > 0;
-});
 
 const currentDisplay = computed<string>(() => {
     const finalPreviousValue = appendDigitGroupingSymbolAndDecimalSeparator(numeralSystem.value.replaceWesternArabicDigitsToLocalizedDigits(previousValue.value));

@@ -1,0 +1,50 @@
+/**
+ * iOS 26 glass tabbar (Framework7 9).
+ *
+ * F7 renders .toolbar-pane as a floating glass capsule: backdrop blur,
+ * --f7-glass-bg-color tint and --f7-glass-shadow rim. Folio puts all five
+ * destinations inside one pane, so the bottom of the app reads as a single
+ * glass pill rather than a full-width opaque band.
+ *
+ * The pane height follows the user's font-size preference via
+ * --f7-tabbar-icons-height. Framework7 normally adds a 16px floating gap
+ * under a bottom toolbar; that is removed here so the pill sits directly
+ * above the home indicator (the 34px safe area is still respected by
+ * .toolbar-inner's `bottom` value), instead of leaving an obvious dead band
+ * between the pill and the touch bar.
+ **/
+.ios .tabbar.main-tabbar {
+    --f7-toolbar-height: var(--f7-tabbar-icons-height);
+}
+
+/** The pane floats over the page, so drop the native bar gradient/safe-area paint. **/
+.ios .tabbar.main-tabbar::before,
+.ios .tabbar.main-tabbar::after {
+    display: none;
+}
+
+.ios .tabbar.main-tabbar .toolbar-inner {
+    padding-bottom: 0;
+    padding-inline-start: calc(16px + var(--f7-safe-area-left));
+    padding-inline-end: calc(16px + var(--f7-safe-area-right));
+    gap: 0;
+}
+
+.ios .tabbar.main-tabbar .toolbar-pane {
+    width: 100%;
+    border-radius: var(--folio-radius-pill);
+    overflow: hidden;
+}
+
+.ios .tabbar.main-tabbar .toolbar-pane .link {
+    padding: 0 2px;
+    border-radius: var(--folio-radius-pill);
+    color: var(--folio-text-primary);
+    transition: background-color 160ms ease;
+}
+
+/** Inset highlight on the pressed segment, echoing the iOS 26 segmented glass. **/
+.ios .tabbar.main-tabbar .toolbar-pane .link.active-state {
+    background-color: rgba(var(--f7-theme-color-rgb), 0.09);
+}
+

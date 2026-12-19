@@ -1,0 +1,59 @@
+/**
+ * Folio mobile design tokens.
+ *
+ * These are skin-level tokens only: they never change business data, routes,
+ * i18n keys or the user's own income/expense colour settings. Both the light
+ * and dark palettes derive from Framework7's theme variables so a user theme
+ * change keeps working without a page reload.
+ */
+:root {
+    --folio-surface: var(--f7-page-bg-color);
+    --folio-surface-raised: var(--f7-card-bg-color);
+    --folio-border: var(--f7-list-item-border-color);
+    --folio-text-primary: var(--f7-text-color);
+    --folio-text-secondary: rgba(0, 0, 0, 0.52);
+    --folio-accent: var(--f7-theme-color);
+    --folio-accent-soft: rgba(var(--f7-theme-color-rgb), 0.12);
+
+    --folio-radius-card: 20px;
+    --folio-radius-tile: 14px;
+    --folio-radius-pill: 999px;
+
+    --folio-space-1: 4px;
+    --folio-space-2: 8px;
+    --folio-space-3: 12px;
+    --folio-space-4: 16px;
+    --folio-space-6: 24px;
+
+    --folio-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+    --folio-hero-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+
+    --folio-glass-tint: rgba(255, 255, 255, 0.66);
+    --folio-glass-stroke: rgba(255, 255, 255, 0.55);
+}
+
+:root.dark {
+    --folio-text-secondary: rgba(255, 255, 255, 0.6);
+    --folio-border: rgba(255, 255, 255, 0.12);
+    --folio-card-shadow: none;
+    --folio-hero-shadow: none;
+    --folio-glass-tint: rgba(46, 46, 48, 0.62);
+    --folio-glass-stroke: rgba(255, 255, 255, 0.14);
+}
+
+/**
+ * Framework7 9 ships the iOS 26 liquid-glass look on navbar panes and toolbar
+ * panes. Enable it, but tune the two shared glass tokens down: F7's defaults
+ * stack eight inset shadows and read as an opaque pill on Folio's flat bars.
+ * Everything else (backdrop-filter blur, radius, layout) stays native F7.
+ */
+.ios {
+    --f7-glass-bg-color: var(--folio-glass-tint);
+    --f7-glass-shadow: inset 0 0 0 0.5px var(--folio-glass-stroke), 0 8px 24px rgba(0, 0, 0, 0.08);
+}
+
+.ios .dark,
+.ios.dark {
+    --f7-glass-bg-color: var(--folio-glass-tint);
+    --f7-glass-shadow: inset 0 0 0 0.5px var(--folio-glass-stroke), 0 8px 24px rgba(0, 0, 0, 0.32);
+}

@@ -10,24 +10,13 @@
 }
 
 /**
- * Keep the native navbar glass (the .navbar-bg blur/gradient that blends the
- * status bar into the page), but flatten the pill-shaped glass containers that
- * Framework7 9 wraps around the navbar links (back / menu: .left / .right /
- * .navbar-pane). Those pills paint an opaque round highlight plus a heavy
- * shadow on an otherwise uniform bar, breaking the "one continuous colour"
- * top. Clearing only their own paint leaves the icons sitting directly on the
- * bar while the bar itself keeps its glass.
+ * Framework7 9's iOS 26 navbar/toolbar glass is enabled: .left/.right/
+ * .navbar-pane keep their native blur + translucent fill + rounded pane.
+ * The old override here stripped all of that because F7's stock glass shadow
+ * was too heavy on this app's flat bars; instead of disabling the effect we
+ * now tune --f7-glass-bg-color and --f7-glass-shadow in _tokens.scss, so the
+ * blur and panes stay while the painted-on "opaque pill" look is gone.
  **/
-.ios .navbar .left,
-.ios .navbar .right,
-.ios .navbar .navbar-pane {
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
-    background-color: transparent !important;
-    background-image: none !important;
-    box-shadow: none !important;
-    border-radius: 0 !important;
-}
 
 
 /**
@@ -40,6 +29,25 @@ html.ios,
 html.ios body,
 html.ios .framework7-root {
     background-color: var(--folio-status-bar-bg, var(--f7-page-bg-color)) !important;
+}
+
+/**
+ * iOS 26 home-screen web apps (added to the home screen from Safari or Chrome)
+ * draw their own bottom bar outside the WebView, painted with the theme-color
+ * meta tag. The WebView nevertheless still reports a non-zero
+ * env(safe-area-inset-bottom), so Framework7 would reserve that space a second
+ * time: the glass tab bar ends up ~34px too high with a large empty band below
+ * it. syncWebClipSafeAreaInsets() adds this class only when it can measure both
+ * the external bar and the duplicate inset, leaving ordinary Safari and older
+ * standalone Web Clips on Framework7's native safe-area handling.
+ *
+ * Detection is purely geometric (see getWebClipSafeAreaState() in lib/ui/mobile.ts):
+ * it deliberately avoids navigator.platform / userAgent sniffing, because
+ * navigator.platform is deprecated and reports "MacIntel" on iPhone under iOS
+ * UA reduction, which made an earlier isiOS()-based gate silently never fire.
+ **/
+html.ios.folio-webclip-external-bottom-inset {
+    --f7-safe-area-bottom: 0px;
 }
 
 /**
@@ -247,8 +255,14 @@ html[dir="rtl"] :not(.no-chevron) {
     background-color: inherit;
 }
 
+/**
+ * Framework7 9 floats its glass panes 16px above the bottom safe area by
+ * padding .toolbar-inner. Do NOT zero that padding here: doing so makes the
+ * pane fill the whole bar, which is why the old tabbar read as an oversized
+ * band with a large blank area underneath. The glass tabbar itself is tuned
+ * in components/_tabbar.scss.
+ **/
 .toolbar.toolbar-bottom .toolbar-inner {
-    padding-bottom: 0 !important;
     gap: 2px;
 
     > .link {
