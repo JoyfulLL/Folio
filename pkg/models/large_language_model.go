@@ -52,6 +52,28 @@ type CodingAssistantResponse struct {
 	FailureReason string `json:"failureReason,omitempty"`
 }
 
+// AutoAddTransactionInfo represents a created transaction info from AI recognition
+type AutoAddTransactionInfo struct {
+	TransactionId          int64           `json:"transactionId,string"`
+	Type                   TransactionType `json:"type"`
+	Time                   int64           `json:"time"`
+	CategoryId             int64           `json:"categoryId,string,omitempty"`
+	CategoryName           string          `json:"categoryName,omitempty"`
+	SourceAccountId        int64           `json:"sourceAccountId,string"`
+	SourceAccountName      string          `json:"sourceAccountName"`
+	DestinationAccountId   int64           `json:"destinationAccountId,string,omitempty"`
+	DestinationAccountName string          `json:"destinationAccountName,omitempty"`
+	SourceAmount           int64           `json:"sourceAmount"`
+	DestinationAmount      int64           `json:"destinationAmount,omitempty"`
+	Comment                string          `json:"comment,omitempty"`
+}
+
+// AutoAddTransactionResponse represents the result of recognizing a receipt image and adding transactions automatically
+type AutoAddTransactionResponse struct {
+	Transactions []*AutoAddTransactionInfo `json:"transactions"`
+	Message      string                    `json:"message"`
+}
+
 // CodingAssistantResult represents the result of code generation
 type CodingAssistantResult struct {
 	Code          string `json:"code" jsonschema_description:"Complete executable source code, or empty when the task cannot be completed"`

@@ -118,6 +118,20 @@ func (s *UserService) GetUserByUsername(c core.Context, username string) (*model
 	return user, nil
 }
 
+// GetFirstActiveUser returns the first active user model
+func (s *UserService) GetFirstActiveUser(c core.Context) (*models.User, error) {
+	user := &models.User{}
+	has, err := s.UserDB().NewSession(c).Where("deleted=? AND disabled=?", false, false).OrderBy("uid ASC").Get(user)
+
+	if err != nil {
+		return nil, err
+	} else if !has {
+		return nil, errs.ErrUserNotFound
+	}
+
+	return user, nil
+}
+
 // GetUserByEmail returns the user model according to user email
 func (s *UserService) GetUserByEmail(c core.Context, email string) (*models.User, error) {
 	if email == "" {
