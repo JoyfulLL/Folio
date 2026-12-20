@@ -93,62 +93,7 @@ func (a *LargeLanguageModelsApi) RecognizeTransactionTextHandler(c *core.WebCont
 		return nil, errs.ErrAIRecognitionTextIsEmpty
 	}
 
-	accountNames, accountMap, incomeCategoryNames, expenseCategoryNames, transferCategoryNames, incomeCategoryMap, expenseCategoryMap, transferCategoryMap, tagNames, tagMap, err := a.getUserEssentialData(c, uid)
-
-	if err != nil {
-		return nil, errs.Or(err, errs.ErrOperationFailed)
-	}
-
-	systemPrompt, err := templates.GetTemplate(templates.SYSTEM_PROMPT_TRANSACTION_TEXT_RECOGNITION)
-
-	if err != nil {
-		log.Errorf(c, "[large_language_models.RecognizeTransactionTextHandler] failed to get system prompt template for user \"uid:%d\", because %s", uid, err.Error())
-		return nil, errs.Or(err, errs.ErrOperationFailed)
-	}
-
-	systemPromptParams := map[string]any{
-		"CurrentDateTime":          utils.FormatUnixTimeToLongDateTime(time.Now().Unix(), clientTimezone),
-		"AllExpenseCategoryNames":  strings.Join(expenseCategoryNames, "\n"),
-		"AllIncomeCategoryNames":   strings.Join(incomeCategoryNames, "\n"),
-		"AllTransferCategoryNames": strings.Join(transferCategoryNames, "\n"),
-		"AllAccountNames":          strings.Join(accountNames, "\n"),
-		"AllTagNames":              strings.Join(tagNames, "\n"),
-	}
-
-	var bodyBuffer bytes.Buffer
-	err = systemPrompt.Execute(&bodyBuffer, systemPromptParams)
-
-	if err != nil {
-		log.Errorf(c, "[large_language_models.RecognizeTransactionTextHandler] failed to get final system prompt from template for user \"uid:%d\", because %s", uid, err.Error())
-		return nil, errs.Or(err, errs.ErrOperationFailed)
-	}
-
-	llmRequest := &data.LargeLanguageModelRequest{
-		Stream:         false,
-		SystemPrompt:   strings.ReplaceAll(bodyBuffer.String(), "\r\n", "\n"),
-		UserPrompt:     []byte(text),
-		UserPromptType: data.LARGE_LANGUAGE_MODEL_REQUEST_PROMPT_TYPE_TEXT,
-	}
-
-	llmResponse, err := llm.Container.GetJsonResponseByTextRecognitionModel(c, c.GetCurrentUid(), a.CurrentConfig(), llmRequest)
-
-	if err != nil {
-		log.Errorf(c, "[large_language_models.RecognizeTransactionTextHandler] failed to get llm response user \"uid:%d\", because %s", uid, err.Error())
-		return nil, errs.Or(err, errs.ErrOperationFailed)
-	}
-
-	if llmResponse == nil || len(llmResponse.Content) == 0 || strings.HasPrefix(llmResponse.Content, "{}") {
-		return nil, errs.ErrNoTransactionInformation
-	}
-
-	var result *models.RecognizedTransactionResult
-
-	if err := json.Unmarshal([]byte(llmResponse.Content), &result); err != nil {
-		log.Errorf(c, "[large_language_models.RecognizeTransactionTextHandler] failed to unmarshal recognized transaction text result from llm response \"%s\" for user \"uid:%d\", because %s", llmResponse.Content, uid, err.Error())
-		return nil, errs.Or(err, errs.ErrOperationFailed)
-	}
-
-	return a.parseRecognizedTransactionResponse(c, uid, clientTimezone, result, accountMap, expenseCategoryMap, incomeCategoryMap, transferCategoryMap, tagMap)
+	return a.recognizeTransactionText(c, uid, clientTimezone, text)
 }
 
 // RecognizeReceiptImageHandler returns the recognized receipt image result
@@ -224,6 +169,59 @@ func (a *LargeLanguageModelsApi) ReceiptImageTransactionAddHandler(c *core.WebCo
 	return a.AutoAddTransactionFromReceiptImage(c, uid, user, clientTimezone, imageData, contentType)
 }
 
+// TransactionTextAutoAddHandler recognizes transaction text and adds the transaction automatically
+func (a *LargeLanguageModelsApi) TransactionTextAutoAddHandler(c *core.WebContext) (any, *errs.Error) {
+	if !a.isTextAutoAddEnabled() {
+		return nil, errs.ErrLargeLanguageModelProviderNotEnabled
+	}
+
+	uid := c.GetCurrentUid()
+	user, err := a.users.GetUserById(c, uid)
+
+	if err != nil {
+		if !errs.IsCustomError(err) {
+			log.Warnf(c, "[large_language_models.TransactionTextAutoAddHandler] failed to get user for user \"uid:%d\", because %s", uid, err.Error())
+		}
+
+		return nil, errs.ErrUserNotFound
+	}
+
+	if user.FeatureRestriction.Contains(core.USER_FEATURE_RESTRICTION_TYPE_CREATE_TRANSACTION_FROM_AI_TEXT_RECOGNITION) {
+		return nil, errs.ErrNotPermittedToPerformThisAction
+	}
+
+	clientTimezone, err := c.GetClientTimezone()
+
+	if err != nil {
+		clientTimezone = a.defaultAutoAddTimezone()
+	}
+
+	var textAutoAddReq models.TransactionTextAutoAddRequest
+	err = c.ShouldBindJSON(&textAutoAddReq)
+
+	if err != nil {
+		log.Warnf(c, "[large_language_models.TransactionTextAutoAddHandler] parse request failed, because %s", err.Error())
+		return nil, errs.NewIncompleteOrIncorrectSubmissionError(err)
+	}
+
+	text := strings.TrimSpace(textAutoAddReq.Text)
+
+	if text == "" {
+		log.Warnf(c, "[large_language_models.TransactionTextAutoAddHandler] the text in request is empty for user \"uid:%d\"", uid)
+		return nil, errs.ErrAIRecognitionTextIsEmpty
+	}
+
+	if textAutoAddReq.Type != 0 && textAutoAddReq.Type != models.TRANSACTION_TYPE_INCOME && textAutoAddReq.Type != models.TRANSACTION_TYPE_EXPENSE && textAutoAddReq.Type != models.TRANSACTION_TYPE_TRANSFER {
+		return nil, errs.ErrTransactionTypeInvalid
+	}
+
+	if textAutoAddReq.SourceAmount < 0 {
+		return nil, errs.ErrAmountInvalid
+	}
+
+	return a.AutoAddTransactionFromText(c, uid, user, clientTimezone, text, textAutoAddReq.SourceAccountId, textAutoAddReq.SourceAmount, textAutoAddReq.CategoryId, textAutoAddReq.Type, textAutoAddReq.Comment)
+}
+
 // AutoAddTransactionFromReceiptImage recognizes the receipt image and creates a transaction with the resolved account and category
 func (a *LargeLanguageModelsApi) AutoAddTransactionFromReceiptImage(c core.Context, uid int64, user *models.User, clientTimezone *time.Location, imageData []byte, contentType string) (*models.AutoAddTransactionResponse, *errs.Error) {
 	if a.CurrentConfig().ReceiptImageRecognitionLLMConfig == nil || a.CurrentConfig().ReceiptImageRecognitionLLMConfig.LLMProvider == "" || !a.CurrentConfig().TransactionFromAIImageRecognition {
@@ -244,41 +242,134 @@ func (a *LargeLanguageModelsApi) AutoAddTransactionFromReceiptImage(c core.Conte
 		return nil, apiErr
 	}
 
-	if recognized == nil {
+	return a.createAutoAddedTransaction(c, uid, user, clientTimezone, recognized, autoAddTransactionOptions{})
+}
+
+// AutoAddTransactionFromText recognizes transaction text and creates a transaction with the resolved account and category
+func (a *LargeLanguageModelsApi) AutoAddTransactionFromText(c core.Context, uid int64, user *models.User, clientTimezone *time.Location, text string, sourceAccountId int64, sourceAmount int64, categoryId int64, transactionType models.TransactionType, comment string) (*models.AutoAddTransactionResponse, *errs.Error) {
+	if !a.isTextAutoAddEnabled() {
+		return nil, errs.ErrLargeLanguageModelProviderNotEnabled
+	}
+
+	if user == nil {
+		return nil, errs.ErrUserNotFound
+	}
+
+	if user.FeatureRestriction.Contains(core.USER_FEATURE_RESTRICTION_TYPE_CREATE_TRANSACTION_FROM_AI_TEXT_RECOGNITION) {
+		return nil, errs.ErrNotPermittedToPerformThisAction
+	}
+
+	if sourceAccountId <= 0 {
+		return nil, errs.ErrAccountNotFound
+	}
+
+	if sourceAmount < 0 {
+		return nil, errs.ErrAmountInvalid
+	}
+
+	if transactionType != 0 && transactionType != models.TRANSACTION_TYPE_INCOME && transactionType != models.TRANSACTION_TYPE_EXPENSE && transactionType != models.TRANSACTION_TYPE_TRANSFER {
+		return nil, errs.ErrTransactionTypeInvalid
+	}
+
+	recognized, apiErr := a.recognizeTransactionText(c, uid, clientTimezone, text)
+
+	if apiErr != nil {
+		return nil, apiErr
+	}
+
+	return a.createAutoAddedTransaction(c, uid, user, clientTimezone, recognized, autoAddTransactionOptions{
+		sourceAccountId: sourceAccountId,
+		sourceAmount:    sourceAmount,
+		categoryId:      categoryId,
+		transactionType: transactionType,
+		comment:         comment,
+	})
+}
+
+type autoAddTransactionOptions struct {
+	sourceAccountId int64
+	sourceAmount    int64
+	categoryId      int64
+	transactionType models.TransactionType
+	comment         string
+}
+
+func applyAutoAddTransactionOptions(recognizedResult *models.RecognizedTransactionResponse, options autoAddTransactionOptions) models.RecognizedTransactionResponse {
+	recognized := *recognizedResult
+
+	if options.transactionType != 0 {
+		recognized.Type = options.transactionType
+	}
+
+	if options.sourceAmount > 0 {
+		recognized.SourceAmount = options.sourceAmount
+	}
+
+	if recognized.CategoryId <= 0 && options.categoryId > 0 {
+		recognized.CategoryId = options.categoryId
+	}
+
+	if recognized.Comment == "" && options.comment != "" {
+		recognized.Comment = options.comment
+	}
+
+	return recognized
+}
+
+func (a *LargeLanguageModelsApi) createAutoAddedTransaction(c core.Context, uid int64, user *models.User, clientTimezone *time.Location, recognizedResult *models.RecognizedTransactionResponse, options autoAddTransactionOptions) (*models.AutoAddTransactionResponse, *errs.Error) {
+	if recognizedResult == nil {
 		return nil, errs.ErrNoTransactionInformation
 	}
 
+	recognized := applyAutoAddTransactionOptions(recognizedResult, options)
+
 	if recognized.SourceAmount <= 0 {
-		log.Warnf(c, "[large_language_models.AutoAddTransactionFromReceiptImage] recognized source amount is invalid for user \"uid:%d\"", uid)
+		log.Warnf(c, "[large_language_models.createAutoAddedTransaction] recognized source amount is invalid for user \"uid:%d\"", uid)
 		return nil, errs.ErrAmountInvalid
 	}
 
 	accounts, err := a.accounts.GetAllAccountsByUid(c, uid)
 
 	if err != nil {
-		log.Errorf(c, "[large_language_models.AutoAddTransactionFromReceiptImage] failed to get accounts for user \"uid:%d\", because %s", uid, err.Error())
+		log.Errorf(c, "[large_language_models.createAutoAddedTransaction] failed to get accounts for user \"uid:%d\", because %s", uid, err.Error())
 		return nil, errs.Or(err, errs.ErrOperationFailed)
 	}
 
 	categories, err := a.transactionCategories.GetAllCategoriesByUid(c, uid, 0, -1)
 
 	if err != nil {
-		log.Errorf(c, "[large_language_models.AutoAddTransactionFromReceiptImage] failed to get categories for user \"uid:%d\", because %s", uid, err.Error())
+		log.Errorf(c, "[large_language_models.createAutoAddedTransaction] failed to get categories for user \"uid:%d\", because %s", uid, err.Error())
 		return nil, errs.Or(err, errs.ErrOperationFailed)
 	}
 
-	sourceAccount := resolveAutoAddDefaultAccount(user, accounts, 0)
+	var sourceAccount *models.Account
+
+	if options.sourceAccountId > 0 {
+		sourceAccount = resolveAutoAddAccountById(options.sourceAccountId, accounts)
+
+		if sourceAccount == nil {
+			log.Warnf(c, "[large_language_models.createAutoAddedTransaction] source account \"id:%d\" is not available for user \"uid:%d\"", options.sourceAccountId, uid)
+			return nil, errs.ErrAccountNotFound
+		}
+	} else {
+		sourceAccount = resolveAutoAddDefaultAccount(user, accounts, 0)
+	}
 
 	if sourceAccount == nil {
-		log.Warnf(c, "[large_language_models.AutoAddTransactionFromReceiptImage] no available source account for user \"uid:%d\"", uid)
+		log.Warnf(c, "[large_language_models.createAutoAddedTransaction] no available source account for user \"uid:%d\"", uid)
 		return nil, errs.ErrNoAvailableAccountForAITransaction
 	}
 
-	category := resolveAutoAddCategory(recognized, categories)
+	category := resolveAutoAddCategory(&recognized, categories)
 
 	if category == nil {
-		log.Warnf(c, "[large_language_models.AutoAddTransactionFromReceiptImage] no available category for user \"uid:%d\"", uid)
+		log.Warnf(c, "[large_language_models.createAutoAddedTransaction] no available category for user \"uid:%d\"", uid)
 		return nil, errs.ErrNoAvailableCategoryForAITransaction
+	}
+
+	if options.categoryId > 0 && recognizedResult.CategoryId <= 0 && category.CategoryId != options.categoryId {
+		log.Warnf(c, "[large_language_models.createAutoAddedTransaction] category \"id:%d\" is not available for user \"uid:%d\"", options.categoryId, uid)
+		return nil, errs.ErrTransactionCategoryNotFound
 	}
 
 	transactionTime := recognized.Time
@@ -307,7 +398,7 @@ func (a *LargeLanguageModelsApi) AutoAddTransactionFromReceiptImage(c core.Conte
 		}
 
 		if destinationAccount == nil {
-			log.Warnf(c, "[large_language_models.AutoAddTransactionFromReceiptImage] no available destination account for user \"uid:%d\"", uid)
+			log.Warnf(c, "[large_language_models.createAutoAddedTransaction] no available destination account for user \"uid:%d\"", uid)
 			return nil, errs.ErrNoAvailableAccountForAITransaction
 		}
 
@@ -322,25 +413,25 @@ func (a *LargeLanguageModelsApi) AutoAddTransactionFromReceiptImage(c core.Conte
 	tagIds, err := utils.StringArrayToInt64Array(recognized.TagIds)
 
 	if err != nil {
-		log.Warnf(c, "[large_language_models.AutoAddTransactionFromReceiptImage] parse tag ids failed for user \"uid:%d\", because %s", uid, err.Error())
+		log.Warnf(c, "[large_language_models.createAutoAddedTransaction] parse tag ids failed for user \"uid:%d\", because %s", uid, err.Error())
 		tagIds = nil
 	}
 
 	transaction := Transactions.createNewTransactionModel(uid, transactionCreateReq, "127.0.0.1")
 
 	if !user.CanEditTransactionByTransactionTime(transaction.TransactionTime, clientTimezone, sourceAccount, destinationAccount) {
-		log.Warnf(c, "[large_language_models.AutoAddTransactionFromReceiptImage] cannot create transaction with recognized transaction time for user \"uid:%d\"", uid)
+		log.Warnf(c, "[large_language_models.createAutoAddedTransaction] cannot create transaction with recognized transaction time for user \"uid:%d\"", uid)
 		return nil, errs.ErrCannotCreateTransactionWithThisTransactionTime
 	}
 
 	err = a.transactions.CreateTransaction(c, transaction, tagIds, nil)
 
 	if err != nil {
-		log.Errorf(c, "[large_language_models.AutoAddTransactionFromReceiptImage] failed to create transaction for user \"uid:%d\", because %s", uid, err.Error())
+		log.Errorf(c, "[large_language_models.createAutoAddedTransaction] failed to create transaction for user \"uid:%d\", because %s", uid, err.Error())
 		return nil, errs.Or(err, errs.ErrOperationFailed)
 	}
 
-	log.Infof(c, "[large_language_models.AutoAddTransactionFromReceiptImage] user \"uid:%d\" has created a new transaction \"id:%d\" from AI recognition successfully", uid, transaction.TransactionId)
+	log.Infof(c, "[large_language_models.createAutoAddedTransaction] user \"uid:%d\" has created a new transaction \"id:%d\" from AI recognition successfully", uid, transaction.TransactionId)
 
 	transactionInfo := &models.AutoAddTransactionInfo{
 		TransactionId:     transaction.TransactionId,
@@ -364,6 +455,11 @@ func (a *LargeLanguageModelsApi) AutoAddTransactionFromReceiptImage(c core.Conte
 		Transactions: []*models.AutoAddTransactionInfo{transactionInfo},
 		Message:      formatAutoAddTransactionMessage(transactionInfo, sourceAccount.Currency, clientTimezone),
 	}, nil
+}
+
+func (a *LargeLanguageModelsApi) isTextAutoAddEnabled() bool {
+	config := a.CurrentConfig()
+	return config != nil && config.TextRecognitionLLMConfig != nil && config.TextRecognitionLLMConfig.LLMProvider != "" && config.TransactionFromAITextRecognition
 }
 
 func (a *LargeLanguageModelsApi) readReceiptImageFromRequest(c *core.WebContext, uid int64, allowContentTypeDetection bool) ([]byte, string, *errs.Error) {
@@ -483,6 +579,65 @@ func (a *LargeLanguageModelsApi) recognizeReceiptImage(c core.Context, uid int64
 	return a.parseRecognizedTransactionResponse(c, uid, clientTimezone, result, accountMap, expenseCategoryMap, incomeCategoryMap, transferCategoryMap, tagMap)
 }
 
+func (a *LargeLanguageModelsApi) recognizeTransactionText(c core.Context, uid int64, clientTimezone *time.Location, text string) (*models.RecognizedTransactionResponse, *errs.Error) {
+	accountNames, accountMap, incomeCategoryNames, expenseCategoryNames, transferCategoryNames, incomeCategoryMap, expenseCategoryMap, transferCategoryMap, tagNames, tagMap, err := a.getUserEssentialData(c, uid)
+
+	if err != nil {
+		return nil, errs.Or(err, errs.ErrOperationFailed)
+	}
+
+	systemPrompt, err := templates.GetTemplate(templates.SYSTEM_PROMPT_TRANSACTION_TEXT_RECOGNITION)
+
+	if err != nil {
+		log.Errorf(c, "[large_language_models.recognizeTransactionText] failed to get system prompt template for user \"uid:%d\", because %s", uid, err.Error())
+		return nil, errs.Or(err, errs.ErrOperationFailed)
+	}
+
+	systemPromptParams := map[string]any{
+		"CurrentDateTime":          utils.FormatUnixTimeToLongDateTime(time.Now().Unix(), clientTimezone),
+		"AllExpenseCategoryNames":  strings.Join(expenseCategoryNames, "\n"),
+		"AllIncomeCategoryNames":   strings.Join(incomeCategoryNames, "\n"),
+		"AllTransferCategoryNames": strings.Join(transferCategoryNames, "\n"),
+		"AllAccountNames":          strings.Join(accountNames, "\n"),
+		"AllTagNames":              strings.Join(tagNames, "\n"),
+	}
+
+	var bodyBuffer bytes.Buffer
+	err = systemPrompt.Execute(&bodyBuffer, systemPromptParams)
+
+	if err != nil {
+		log.Errorf(c, "[large_language_models.recognizeTransactionText] failed to get final system prompt from template for user \"uid:%d\", because %s", uid, err.Error())
+		return nil, errs.Or(err, errs.ErrOperationFailed)
+	}
+
+	llmRequest := &data.LargeLanguageModelRequest{
+		Stream:         false,
+		SystemPrompt:   strings.ReplaceAll(bodyBuffer.String(), "\r\n", "\n"),
+		UserPrompt:     []byte(text),
+		UserPromptType: data.LARGE_LANGUAGE_MODEL_REQUEST_PROMPT_TYPE_TEXT,
+	}
+
+	llmResponse, err := llm.Container.GetJsonResponseByTextRecognitionModel(c, uid, a.CurrentConfig(), llmRequest)
+
+	if err != nil {
+		log.Errorf(c, "[large_language_models.recognizeTransactionText] failed to get llm response user \"uid:%d\", because %s", uid, err.Error())
+		return nil, errs.Or(err, errs.ErrOperationFailed)
+	}
+
+	if llmResponse == nil || len(llmResponse.Content) == 0 || strings.HasPrefix(llmResponse.Content, "{}") {
+		return nil, errs.ErrNoTransactionInformation
+	}
+
+	var result *models.RecognizedTransactionResult
+
+	if err := json.Unmarshal([]byte(llmResponse.Content), &result); err != nil {
+		log.Errorf(c, "[large_language_models.recognizeTransactionText] failed to unmarshal recognized transaction text result from llm response \"%s\" for user \"uid:%d\", because %s", llmResponse.Content, uid, err.Error())
+		return nil, errs.Or(err, errs.ErrOperationFailed)
+	}
+
+	return a.parseRecognizedTransactionResponse(c, uid, clientTimezone, result, accountMap, expenseCategoryMap, incomeCategoryMap, transferCategoryMap, tagMap)
+}
+
 func (a *LargeLanguageModelsApi) defaultAutoAddTimezone() *time.Location {
 	if config := a.CurrentConfig(); config.LarkBotConfig != nil && config.LarkBotConfig.TimezoneName != "" {
 		if location, err := time.LoadLocation(config.LarkBotConfig.TimezoneName); err == nil {
@@ -506,6 +661,22 @@ func resolveAutoAddRecognizedAccount(recognizedAccountId int64, accounts []*mode
 		account := accounts[i]
 
 		if account.AccountId == recognizedAccountId && isUsableAccountForTransaction(account) {
+			return account
+		}
+	}
+
+	return nil
+}
+
+func resolveAutoAddAccountById(accountId int64, accounts []*models.Account) *models.Account {
+	if accountId <= 0 {
+		return nil
+	}
+
+	for i := 0; i < len(accounts); i++ {
+		account := accounts[i]
+
+		if account.AccountId == accountId && isUsableAccountForTransaction(account) {
 			return account
 		}
 	}

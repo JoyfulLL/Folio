@@ -507,6 +507,7 @@ func startWebServer(c *core.CliContext) error {
 			if config.TextRecognitionLLMConfig != nil && config.TextRecognitionLLMConfig.LLMProvider != "" {
 				if config.TransactionFromAITextRecognition {
 					apiV1Route.POST("/llm/transactions/recognize_text.json", bindApi(api.LargeLanguageModels.RecognizeTransactionTextHandler, config))
+					apiV1Route.POST("/llm/transactions/recognize_and_add_text.json", bindApi(api.LargeLanguageModels.TransactionTextAutoAddHandler, config))
 				}
 			}
 

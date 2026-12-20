@@ -64,6 +64,59 @@ func TestResolveAutoAddRecognizedAccount(t *testing.T) {
 	assert.Nil(t, resolveAutoAddRecognizedAccount(0, accounts, 1))
 }
 
+func TestResolveAutoAddAccountById(t *testing.T) {
+	accounts := []*models.Account{
+		{AccountId: 1, Name: "Cash", Category: models.ACCOUNT_CATEGORY_CASH, Type: models.ACCOUNT_TYPE_SINGLE_ACCOUNT},
+		{AccountId: 2, Name: "Credit", Category: models.ACCOUNT_CATEGORY_CREDIT_CARD, Type: models.ACCOUNT_TYPE_SINGLE_ACCOUNT},
+		{AccountId: 3, Name: "Hidden", Category: models.ACCOUNT_CATEGORY_CHECKING_ACCOUNT, Type: models.ACCOUNT_TYPE_SINGLE_ACCOUNT, Hidden: true},
+		{AccountId: 4, Name: "Multi", Category: models.ACCOUNT_CATEGORY_CASH, Type: models.ACCOUNT_TYPE_MULTI_SUB_ACCOUNTS},
+	}
+
+	assert.Equal(t, int64(2), resolveAutoAddAccountById(2, accounts).AccountId)
+	assert.Nil(t, resolveAutoAddAccountById(3, accounts))
+	assert.Nil(t, resolveAutoAddAccountById(4, accounts))
+	assert.Nil(t, resolveAutoAddAccountById(999, accounts))
+	assert.Nil(t, resolveAutoAddAccountById(0, accounts))
+}
+
+func TestApplyAutoAddTransactionOptions(t *testing.T) {
+	original := &models.RecognizedTransactionResponse{
+		Type:         models.TRANSACTION_TYPE_INCOME,
+		SourceAmount: 1200,
+		CategoryId:   101,
+		Comment:      "模型识别备注",
+	}
+
+	modified := applyAutoAddTransactionOptions(original, autoAddTransactionOptions{
+		transactionType: models.TRANSACTION_TYPE_EXPENSE,
+		sourceAmount:    3850,
+		categoryId:      102,
+		comment:         "快捷指令备注",
+	})
+
+	assert.Equal(t, models.TRANSACTION_TYPE_EXPENSE, modified.Type)
+	assert.Equal(t, int64(3850), modified.SourceAmount)
+	assert.Equal(t, int64(101), modified.CategoryId)
+	assert.Equal(t, "模型识别备注", modified.Comment)
+
+	assert.Equal(t, models.TRANSACTION_TYPE_INCOME, original.Type)
+	assert.Equal(t, int64(1200), original.SourceAmount)
+	assert.Equal(t, int64(101), original.CategoryId)
+	assert.Equal(t, "模型识别备注", original.Comment)
+
+	fallback := applyAutoAddTransactionOptions(&models.RecognizedTransactionResponse{
+		Type: models.TRANSACTION_TYPE_EXPENSE,
+	}, autoAddTransactionOptions{
+		categoryId: 102,
+		comment:    "快捷指令备注",
+	})
+	assert.Equal(t, int64(102), fallback.CategoryId)
+	assert.Equal(t, "快捷指令备注", fallback.Comment)
+
+	unchanged := applyAutoAddTransactionOptions(original, autoAddTransactionOptions{})
+	assert.Equal(t, *original, unchanged)
+}
+
 func TestResolveAutoAddCategory(t *testing.T) {
 	categories := []*models.TransactionCategory{
 		{CategoryId: 100, Name: "Food & Drink", Type: models.CATEGORY_TYPE_EXPENSE, ParentCategoryId: 0},

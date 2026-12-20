@@ -13,6 +13,16 @@ type TransactionTextRecognitionRequest struct {
 	Text string `json:"text"`
 }
 
+// TransactionTextAutoAddRequest represents the request of recognizing transaction from text and adding it automatically
+type TransactionTextAutoAddRequest struct {
+	Text            string          `json:"text"`
+	SourceAccountId int64           `json:"sourceAccountId,string" binding:"required,min=1"`
+	SourceAmount    int64           `json:"sourceAmount,omitempty"`
+	CategoryId      int64           `json:"categoryId,string,omitempty"`
+	Type            TransactionType `json:"type,omitempty"`
+	Comment         string          `json:"comment,omitempty" binding:"max=255"`
+}
+
 // RecognizedTransactionResponse represents a view-object of recognized transaction response
 type RecognizedTransactionResponse struct {
 	Type                 TransactionType `json:"type"`
