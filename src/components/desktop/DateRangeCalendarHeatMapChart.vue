@@ -17,7 +17,7 @@ import { useUserStore } from '@/stores/user.ts';
 
 import { reversedItemAndIndex } from '@/core/base.ts';
 import type { BigDecimal } from '@/core/numeral.ts';
-import { type WeekDayValue, KnownDateTimeFormat } from '@/core/datetime.ts';
+import { type WeekDayValue } from '@/core/datetime.ts';
 import { ThemeType } from '@/core/theme.ts';
 import {
     type CalendarChartSourceDataItem,
@@ -41,7 +41,6 @@ import {
 
 import {
     parseDateTimeFromUnixTime,
-    parseDateTimeFromKnownDateTimeFormat
 } from '@/lib/datetime.ts';
 
 interface HeatMapData {
@@ -79,6 +78,7 @@ const {
     tt,
     getAllMinWeekdayNames,
     formatDateTimeToLongDate,
+    parseDateTimeFromDefaultDate,
     formatAmountToLocalizedNumeralsWithCurrency,
     formatChartValueToLocalizedNumerals
 } = useI18n();
@@ -120,7 +120,7 @@ const heatMapData = computed<HeatMapData>(() => {
 
     for (const item of props.items) {
         const id = getItemName(item.id);
-        const dateTime = parseDateTimeFromKnownDateTimeFormat(id, KnownDateTimeFormat.DefaultDate);
+        const dateTime = parseDateTimeFromDefaultDate(id);
 
         if (!dateTime || dateTime.getUnixTime() < props.startTime || dateTime.getUnixTime() > props.endTime || !isBigDecimal(item.value) || item.hidden) {
             continue;
@@ -207,7 +207,7 @@ const chartOptions = computed<object>(() => {
             },
             formatter: (params: CallbackDataParams) => {
                 const dataItem = params.data as [string, number];
-                const dateTime = dataItem && dataItem[0] ? parseDateTimeFromKnownDateTimeFormat(dataItem[0], KnownDateTimeFormat.DefaultDate) : '';
+                const dateTime = dataItem && dataItem[0] ? parseDateTimeFromDefaultDate(dataItem[0]) : '';
                 const value: BigDecimal | undefined = dataItem && dataItem[0] ? heatMapData.value.allOriginalDataMap[dataItem[0]] : undefined;
                 let displayValue: string = '';
 
@@ -300,7 +300,7 @@ function clickItem(e: ECElementEvent): void {
     }
 
     const date = dataItem[0];
-    const dateTime = parseDateTimeFromKnownDateTimeFormat(date, KnownDateTimeFormat.DefaultDate);
+    const dateTime = parseDateTimeFromDefaultDate(date);
     const displayDate = dateTime ? formatDateTimeToLongDate(dateTime) : '';
     const value: BigDecimal = heatMapData.value.allOriginalDataMap[date] ?? BIG_DECIMAL_ZERO;
     emit('click', date, displayDate, value);
