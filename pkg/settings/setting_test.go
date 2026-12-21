@@ -9,6 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/ini.v1"
+
+	"github.com/mayswind/ezbookkeeping/pkg/errs"
 )
 
 func newSecretKeyTestConfig(t *testing.T) *Config {
@@ -184,4 +186,77 @@ func TestResolveSecretKey_ConcurrentStartsShareOneKey(t *testing.T) {
 	}
 
 	assert.Len(t, uniqueKeys, 1)
+}
+
+func clearLarkBotEnvironment(t *testing.T) {
+	t.Helper()
+
+	for _, key := range []string{
+		"FOLIO_LARK_BOT_ENABLED",
+		"FOLIO_LARK_BOT_DOMAIN",
+		"FOLIO_LARK_BOT_APP_ID",
+		"FOLIO_LARK_BOT_APP_SECRET",
+		"FOLIO_LARK_BOT_USER_ID",
+		"FOLIO_LARK_BOT_USERNAME",
+		"FOLIO_LARK_BOT_ALLOWED_OPEN_IDS",
+		"FOLIO_LARK_BOT_TIMEZONE",
+	} {
+		t.Setenv(key, "")
+	}
+}
+
+func TestLoadLarkBotConfiguration_Defaults(t *testing.T) {
+	clearLarkBotEnvironment(t)
+	configFile := loadSecretKeyTestIni(t, "[lark_bot]\nenabled = true\napp_id = cli_test\napp_secret = secret_test\n")
+	config := &Config{}
+
+	err := loadLarkBotConfiguration(config, configFile, "lark_bot")
+
+	require.NoError(t, err)
+	require.NotNil(t, config.LarkBotConfig)
+	assert.True(t, config.LarkBotConfig.Enabled)
+	assert.Equal(t, "lark", config.LarkBotConfig.Domain)
+	assert.Equal(t, "cli_test", config.LarkBotConfig.AppId)
+	assert.Equal(t, "secret_test", config.LarkBotConfig.AppSecret)
+	assert.Equal(t, int64(0), config.LarkBotConfig.UserId)
+	assert.Equal(t, "", config.LarkBotConfig.Username)
+	assert.Equal(t, "Asia/Shanghai", config.LarkBotConfig.TimezoneName)
+	assert.Empty(t, config.LarkBotConfig.AllowedOpenIds)
+}
+
+func TestLoadLarkBotConfiguration_CustomValues(t *testing.T) {
+	clearLarkBotEnvironment(t)
+	configFile := loadSecretKeyTestIni(t, "[lark_bot]\nenabled = true\ndomain = feishu\napp_id = cli_test\napp_secret = secret_test\nuser_id = 7\nusername = tester\nallowed_open_ids = ou_1, ou_2 ,\ntimezone = Asia/Tokyo\n")
+	config := &Config{}
+
+	err := loadLarkBotConfiguration(config, configFile, "lark_bot")
+
+	require.NoError(t, err)
+	require.NotNil(t, config.LarkBotConfig)
+	assert.Equal(t, "feishu", config.LarkBotConfig.Domain)
+	assert.Equal(t, int64(7), config.LarkBotConfig.UserId)
+	assert.Equal(t, "tester", config.LarkBotConfig.Username)
+	assert.Equal(t, []string{"ou_1", "ou_2"}, config.LarkBotConfig.AllowedOpenIds)
+	assert.Equal(t, "Asia/Tokyo", config.LarkBotConfig.TimezoneName)
+}
+
+func TestLoadLarkBotConfiguration_InvalidValues(t *testing.T) {
+	clearLarkBotEnvironment(t)
+
+	config := &Config{}
+	err := loadLarkBotConfiguration(config, loadSecretKeyTestIni(t, "[lark_bot]\ndomain = invalid\n"), "lark_bot")
+	assert.ErrorIs(t, err, errs.ErrInvalidLarkBotDomain)
+
+	config = &Config{}
+	err = loadLarkBotConfiguration(config, loadSecretKeyTestIni(t, "[lark_bot]\nuser_id = -1\n"), "lark_bot")
+	assert.ErrorIs(t, err, errs.ErrInvalidLarkBotUserId)
+
+	config = &Config{}
+	err = loadLarkBotConfiguration(config, loadSecretKeyTestIni(t, "[lark_bot]\nuser_id = 0\n"), "lark_bot")
+	assert.NoError(t, err)
+	assert.Equal(t, int64(0), config.LarkBotConfig.UserId)
+
+	config = &Config{}
+	err = loadLarkBotConfiguration(config, loadSecretKeyTestIni(t, "[lark_bot]\ntimezone = Invalid/Timezone\n"), "lark_bot")
+	assert.ErrorIs(t, err, errs.ErrInvalidLarkBotTimezone)
 }

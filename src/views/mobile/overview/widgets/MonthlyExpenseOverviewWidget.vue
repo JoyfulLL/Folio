@@ -1,7 +1,7 @@
 <template>
-    <f7-card class="home-summary-card no-margin-top margin-bottom" :class="{ 'skeleton-text': loading }" :style="cardStyle">
+    <f7-card class="home-summary-card folio-hero-card no-margin-top margin-bottom" :class="{ 'skeleton-text': loading }" :style="cardStyle">
         <f7-card-header class="display-block" :style="cardHeaderStyle">
-            <p class="no-margin">
+            <p class="no-margin folio-hero-eyebrow">
                 <span class="card-header-content" v-if="loading">
                     <span class="home-summary-month">Month</span>
                     <span>·</span>
@@ -13,7 +13,7 @@
                     <small>{{ tt('Expense') }}</small>
                 </span>
             </p>
-            <p class="no-margin">
+            <p class="no-margin folio-hero-amount">
                 <span class="month-expense" v-if="loading">0.00 USD</span>
                 <span class="month-expense" v-else>{{ transactionOverview?.thisMonth ? getDisplayExpenseAmount(transactionOverview.thisMonth) : '-' }}</span>
                 <f7-link class="display-inline-flex margin-inline-start-half" :style="iconStyle"
@@ -23,8 +23,8 @@
                 </f7-link>
             </p>
             <p class="no-margin">
-                <small class="home-summary-misc" v-if="loading">Monthly income 0.00 USD</small>
-                <small class="home-summary-misc" v-else>
+                <small class="home-summary-misc folio-hero-meta" v-if="loading">Monthly income 0.00 USD</small>
+                <small class="home-summary-misc folio-hero-meta" v-else>
                     <span>{{ tt('Monthly income') }}</span>
                     <span>{{ transactionOverview?.thisMonth ? getDisplayIncomeAmount(transactionOverview.thisMonth) : '-' }}</span>
                 </small>

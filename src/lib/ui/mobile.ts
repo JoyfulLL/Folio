@@ -28,6 +28,122 @@ export function isiOSHomeScreenMode(): boolean {
     return isiOS() && !!window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
 }
 
+const WEBCLIP_EXTERNAL_BOTTOM_INSET_CLASS: string = 'folio-webclip-external-bottom-inset';
+
+/**
+ * Smallest screen/innerHeight difference that still counts as a real system bar.
+ * Anything below this is measurement noise (rounding, a transient resize).
+ **/
+const EXTERNAL_GAP_MIN: number = 8;
+
+/**
+ * Largest screen/innerHeight difference still believable as a system bar. A bigger
+ * gap means screen.height was reported in a different unit (e.g. physical pixels),
+ * so the comparison is meaningless and Framework7 must be left alone.
+ **/
+const EXTERNAL_GAP_MAX: number = 120;
+
+export interface WebClipSafeAreaState {
+    standalone: boolean;
+    iosTheme: boolean;
+    insetTop: number;
+    insetBottom: number;
+    screenHeight: number;
+    innerHeight: number;
+    /** screen.height - innerHeight: the part of the device screen no DOM element can paint. */
+    externalGap: number;
+    /** True when the bottom safe area is reserved both inside and outside the WebView. */
+    duplicateBottomInset: boolean;
+}
+
+export function isStandaloneWebApp(): boolean {
+    if (!!window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) {
+        return true;
+    }
+
+    // Legacy iOS home-screen web app flag, still set by iOS for Web Clips.
+    return (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
+}
+
+function measureSafeAreaInset(side: 'top' | 'bottom'): number {
+    const probe: HTMLDivElement = document.createElement('div');
+    probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;height:0;'
+        + `padding-${side}:env(safe-area-inset-${side});`;
+    document.body.appendChild(probe);
+
+    const computed: CSSStyleDeclaration = getComputedStyle(probe);
+    const inset: number = parseFloat(side === 'top' ? computed.paddingTop : computed.paddingBottom) || 0;
+    probe.remove();
+
+    return inset;
+}
+
+/**
+ * Measure whether the bottom safe area is being reserved twice.
+ *
+ * Deliberately NOT based on navigator.platform / userAgent sniffing: navigator.platform
+ * is deprecated and reports "MacIntel" on iPhone under iOS UA reduction, which made the
+ * previous isiOS()-based gate silently fail on iOS 26. Everything here is geometric:
+ *
+ *  - screen.height is the full device height, innerHeight is the WebView height, so their
+ *    difference is the part of the screen iOS draws outside the WebView.
+ *  - That gap only counts as a *bottom* bar when the top safe area is already inside the
+ *    WebView (insetTop > 0). If insetTop is 0 the gap is the status bar instead, and
+ *    zeroing the bottom inset would push the tab bar under the home indicator.
+ *
+ * The external strip does NOT have to be as tall as the inset. Measured on an iPhone 16
+ * (393x852): innerHeight 827.3, screen.height 852.6, so the strip is only 25.3px while
+ * env(safe-area-inset-bottom) is still 34px. An earlier version required
+ * `externalGap >= insetBottom` and therefore never fired on that device.
+ **/
+export function getWebClipSafeAreaState(): WebClipSafeAreaState {
+    const insetTop: number = measureSafeAreaInset('top');
+    const insetBottom: number = measureSafeAreaInset('bottom');
+    const screenHeight: number = window.screen.height;
+    const innerHeight: number = window.innerHeight;
+    const externalGap: number = screenHeight - innerHeight;
+
+    return {
+        standalone: isStandaloneWebApp(),
+        iosTheme: document.documentElement.classList.contains('ios'),
+        insetTop: insetTop,
+        insetBottom: insetBottom,
+        screenHeight: screenHeight,
+        innerHeight: innerHeight,
+        externalGap: externalGap,
+        duplicateBottomInset: isStandaloneWebApp()
+            && document.documentElement.classList.contains('ios')
+            && insetBottom > 0
+            && insetTop > 0
+            && externalGap >= EXTERNAL_GAP_MIN
+            && externalGap <= EXTERNAL_GAP_MAX
+    };
+}
+
+/**
+ * Zero Framework7's bottom safe area while the installed app is still drawing an
+ * external system strip *and* reporting the same inset inside the WebView.
+ *
+ * The portrait viewport bug itself is handled in mobile.html: the status bar is
+ * opaque (`default` / `black`) so the WebView starts below it and covers the rest
+ * of the screen. With `black-translucent` iOS 18 leaves a 59px band at the bottom
+ * that no DOM element can reach; a 100vh root cannot fix it here because the
+ * Framework7 shell pins html/body with position:fixed, which suppresses the
+ * viewport growth that the 100vh trick relies on.
+ *
+ * Re-evaluated on resize/orientation/visibility changes, so the class undoes
+ * itself if iOS ever fixes the viewport on its own.
+ **/
+export function syncWebClipSafeAreaInsets(): void {
+    const root: HTMLElement = document.documentElement;
+
+    if (getWebClipSafeAreaState().duplicateBottomInset) {
+        root.classList.add(WEBCLIP_EXTERNAL_BOTTOM_INSET_CLASS);
+    } else {
+        root.classList.remove(WEBCLIP_EXTERNAL_BOTTOM_INSET_CLASS);
+    }
+}
+
 export function showLoading(delayConditionFunc?: () => boolean, delayMills?: number): void {
     if (!delayConditionFunc) {
         f7ready((f7) => {

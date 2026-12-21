@@ -1,0 +1,118 @@
+/**
+ * Folio overview cards.
+ *
+ * The widget keeps its own (user-configurable) background colour, so these
+ * rules only shape typography, spacing and elevation. This gives the summary
+ * card a clear hero rhythm without touching widget settings, layout parsing
+ * or i18n keys.
+ */
+.folio-hero-card {
+    border-radius: var(--folio-radius-card);
+    box-shadow: var(--folio-hero-shadow);
+}
+
+.folio-hero-card .card-header {
+    padding-inline: 20px;
+    padding-bottom: 20px;
+}
+
+.folio-hero-eyebrow {
+    font-size: 13px;
+    opacity: 0.72;
+    letter-spacing: 0.02em;
+}
+
+.folio-hero-amount {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-top: 6px;
+}
+
+.folio-hero-amount .month-expense,
+.folio-hero-amount .net-assets {
+    font-size: 30px;
+    font-weight: 500;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+}
+
+.folio-hero-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 12px;
+    padding: 6px 10px;
+    border-radius: var(--folio-radius-pill);
+    background: rgba(0, 0, 0, 0.06);
+}
+
+.dark .folio-hero-meta {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.folio-hero-card .folio-hero-meta > span {
+    margin-inline-end: 0;
+}
+
+/**
+ * Account list summary strip: the same AssetSummaryWidget, laid out as three
+ * condensed columns instead of a tall hero card. No new props or i18n keys.
+ */
+.folio-account-strip .folio-hero-eyebrow {
+    display: none;
+}
+
+.folio-account-strip .card-header {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    padding-inline: 16px;
+    padding-bottom: 14px;
+}
+
+.folio-account-strip .folio-hero-amount {
+    grid-column: 1 / 2;
+    display: block;
+    margin-top: 0;
+    min-width: 0;
+}
+
+.folio-account-strip .net-assets {
+    display: block;
+    font-size: 20px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.folio-account-strip .folio-hero-meta {
+    grid-column: 2 / -1;
+    align-self: center;
+    justify-self: end;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 4px;
+    margin-top: 0;
+    text-align: end;
+}
+
+.folio-metric-card {
+    border-radius: var(--folio-radius-card);
+    box-shadow: var(--folio-card-shadow);
+}
+
+.folio-metric-card .card-header {
+    padding: 14px 16px;
+}
+
+.folio-metric-card .card-header p {
+    margin: 0;
+}
+
+.folio-metric-value {
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+}

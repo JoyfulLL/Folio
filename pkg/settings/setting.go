@@ -318,6 +318,18 @@ type LLMConfig struct {
 	LargeLanguageModelAPISkipTLSVerify      bool
 }
 
+// LarkBotConfig represents the Lark (Feishu) bot setting config
+type LarkBotConfig struct {
+	Enabled        bool
+	Domain         string
+	AppId          string
+	AppSecret      string
+	UserId         int64
+	Username       string
+	AllowedOpenIds []string
+	TimezoneName   string
+}
+
 // MultiLanguageContentConfig represents a multi-language content setting config
 type MultiLanguageContentConfig struct {
 	Enabled              bool
@@ -353,6 +365,9 @@ type Config struct {
 	// MCP
 	EnableMCPServer     bool
 	MCPAllowedRemoteIPs []*core.IPPattern
+
+	// Lark (Feishu) Bot
+	LarkBotConfig *LarkBotConfig
 
 	// Database
 	DatabaseConfig     *DatabaseConfig
@@ -568,6 +583,12 @@ func LoadConfiguration(configFilePath string) (*Config, error) {
 	}
 
 	err = loadMCPServerConfiguration(config, cfgFile, "mcp")
+
+	if err != nil {
+		return nil, err
+	}
+
+	err = loadLarkBotConfiguration(config, cfgFile, "lark_bot")
 
 	if err != nil {
 		return nil, err
@@ -966,6 +987,66 @@ func loadStorageConfiguration(config *Config, configFile *ini.File, sectionName 
 	webDAVConfig.Proxy = getConfigItemStringValue(configFile, sectionName, "webdav_proxy", "system")
 	webDAVConfig.SkipTLSVerify = getConfigItemBoolValue(configFile, sectionName, "webdav_skip_tls_verify", false)
 	config.WebDAVConfig = webDAVConfig
+
+	return nil
+}
+
+func loadLarkBotConfiguration(config *Config, configFile *ini.File, sectionName string) error {
+	larkBotConfig := &LarkBotConfig{}
+	larkBotConfig.Enabled = getConfigItemBoolValue(configFile, sectionName, "enabled", false)
+	larkBotConfig.AppId = strings.TrimSpace(getConfigItemStringValue(configFile, sectionName, "app_id"))
+	larkBotConfig.AppSecret = strings.TrimSpace(getConfigItemStringValue(configFile, sectionName, "app_secret"))
+
+	domain := strings.ToLower(strings.TrimSpace(getConfigItemStringValue(configFile, sectionName, "domain", "lark")))
+
+	if domain == "" {
+		domain = "lark"
+	}
+
+	if domain != "lark" && domain != "feishu" {
+		return errs.ErrInvalidLarkBotDomain
+	}
+
+	larkBotConfig.Domain = domain
+
+	userIdStr := strings.TrimSpace(getConfigItemStringValue(configFile, sectionName, "user_id"))
+
+	if userIdStr != "" {
+		userId, err := strconv.ParseInt(userIdStr, 10, 64)
+
+		if err != nil || userId < 0 {
+			return errs.ErrInvalidLarkBotUserId
+		}
+
+		larkBotConfig.UserId = userId
+	}
+
+	larkBotConfig.Username = strings.TrimSpace(getConfigItemStringValue(configFile, sectionName, "username"))
+
+	allowedOpenIds := strings.TrimSpace(getConfigItemStringValue(configFile, sectionName, "allowed_open_ids"))
+
+	if allowedOpenIds != "" {
+		for _, openId := range strings.Split(allowedOpenIds, ",") {
+			openId = strings.TrimSpace(openId)
+
+			if openId != "" {
+				larkBotConfig.AllowedOpenIds = append(larkBotConfig.AllowedOpenIds, openId)
+			}
+		}
+	}
+
+	timezoneName := strings.TrimSpace(getConfigItemStringValue(configFile, sectionName, "timezone", "Asia/Shanghai"))
+
+	if timezoneName != "" {
+		_, err := time.LoadLocation(timezoneName)
+
+		if err != nil {
+			return errs.ErrInvalidLarkBotTimezone
+		}
+	}
+
+	larkBotConfig.TimezoneName = timezoneName
+	config.LarkBotConfig = larkBotConfig
 
 	return nil
 }

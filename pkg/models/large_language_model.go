@@ -13,6 +13,16 @@ type TransactionTextRecognitionRequest struct {
 	Text string `json:"text"`
 }
 
+// TransactionTextAutoAddRequest represents the request of recognizing transaction from text and adding it automatically
+type TransactionTextAutoAddRequest struct {
+	Text            string          `json:"text"`
+	SourceAccountId int64           `json:"sourceAccountId,string" binding:"required,min=1"`
+	SourceAmount    int64           `json:"sourceAmount,omitempty"`
+	CategoryId      int64           `json:"categoryId,string,omitempty"`
+	Type            TransactionType `json:"type,omitempty"`
+	Comment         string          `json:"comment,omitempty" binding:"max=255"`
+}
+
 // RecognizedTransactionResponse represents a view-object of recognized transaction response
 type RecognizedTransactionResponse struct {
 	Type                 TransactionType `json:"type"`
@@ -50,6 +60,28 @@ type CodingAssistantRequest struct {
 type CodingAssistantResponse struct {
 	Code          string `json:"code"`
 	FailureReason string `json:"failureReason,omitempty"`
+}
+
+// AutoAddTransactionInfo represents a created transaction info from AI recognition
+type AutoAddTransactionInfo struct {
+	TransactionId          int64           `json:"transactionId,string"`
+	Type                   TransactionType `json:"type"`
+	Time                   int64           `json:"time"`
+	CategoryId             int64           `json:"categoryId,string,omitempty"`
+	CategoryName           string          `json:"categoryName,omitempty"`
+	SourceAccountId        int64           `json:"sourceAccountId,string"`
+	SourceAccountName      string          `json:"sourceAccountName"`
+	DestinationAccountId   int64           `json:"destinationAccountId,string,omitempty"`
+	DestinationAccountName string          `json:"destinationAccountName,omitempty"`
+	SourceAmount           int64           `json:"sourceAmount"`
+	DestinationAmount      int64           `json:"destinationAmount,omitempty"`
+	Comment                string          `json:"comment,omitempty"`
+}
+
+// AutoAddTransactionResponse represents the result of recognizing a receipt image and adding transactions automatically
+type AutoAddTransactionResponse struct {
+	Transactions []*AutoAddTransactionInfo `json:"transactions"`
+	Message      string                    `json:"message"`
 }
 
 // CodingAssistantResult represents the result of code generation

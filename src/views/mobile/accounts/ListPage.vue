@@ -17,8 +17,18 @@
             <asset-summary-widget scene="accountList" :loading="loading" :support-hide-account-balance="true" />
         </div>
 
+        <f7-block class="folio-account-view-switch no-margin-top margin-bottom-half">
+            <f7-segmented strong round>
+                <f7-button round :text="tt('List')" :active="accountViewMode === 'list'"
+                           :disabled="loading || sortable" @click="setAccountViewMode('list')"></f7-button>
+                <f7-button round :text="tt('View')" :active="accountViewMode === 'grid'"
+                           :disabled="loading || sortable" @click="setAccountViewMode('grid')"></f7-button>
+            </f7-segmented>
+        </f7-block>
+
         <div class="skeleton-text" v-if="loading">
             <f7-list strong inset dividers sortable class="list-has-group-title account-list margin-vertical"
+                     :class="{ 'folio-account-grid': accountViewMode === 'grid' && !sortable }"
                      :key="listIdx" v-for="listIdx in [ 1, 2, 3 ]">
                 <f7-list-item group-title :sortable="false">
                     <small>
@@ -50,6 +60,7 @@
              v-for="accountCategory in AccountCategory.values(customAccountCategoryOrder)"
              v-show="!loading && ((showHidden && hasAccount(accountCategory, false)) || hasAccount(accountCategory, true))">
             <f7-list strong inset dividers sortable class="list-has-group-title account-list margin-vertical"
+                     :class="{ 'folio-account-grid': accountViewMode === 'grid' && !sortable }"
                      :sortable-enabled="sortable"
                      v-if="allCategorizedAccountsMap[accountCategory.type]"
                      @sortable:sort="onSort">
@@ -86,47 +97,72 @@
                     </template>
 
                     <template #title>
-                        <div class="nested-list-item-inner display-flex padding-top-half padding-bottom-half">
-                            <ItemIcon :icon-type="getAccountIconType(account.iconType)" :icon-id="account.icon" :color="account.color"
-                                      v-if="account.type === AccountType.MultiSubAccounts.type && hasVisibleSubAccount(account)">
-                                <f7-badge color="gray" class="right-bottom-icon" v-if="account.hidden">
-                                    <f7-icon f7="eye_slash_fill"></f7-icon>
-                                </f7-badge>
-                            </ItemIcon>
-                            <div class="nested-list-item-title">
-                                <span>{{ account.name }}</span>
-                                <div class="item-footer" v-if="account.comment">{{ account.comment }}</div>
-                                <div class="item-footer account-repayment-status" :class="`account-repayment-status--${getRepaymentTone(getRepaymentSummary(account)?.state.level)}`"
-                                     v-if="shouldShowRepaymentBadge(getRepaymentSummary(account))">
-                                    {{ getRepaymentLabel(getRepaymentSummary(account)) }}
-                                </div>
+                        <div class="folio-account-card" v-if="accountViewMode === 'grid' && !sortable">
+                            <div class="folio-account-card-head">
+                                <ItemIcon :icon-type="getAccountIconType(account.iconType)" :icon-id="account.icon" :color="account.color">
+                                    <f7-badge color="gray" class="right-bottom-icon" v-if="account.hidden">
+                                        <f7-icon f7="eye_slash_fill"></f7-icon>
+                                    </f7-badge>
+                                </ItemIcon>
+                                <span class="folio-account-card-name">{{ account.name }}</span>
                             </div>
-                            <div class="nested-list-item-after" v-if="account.type === AccountType.MultiSubAccounts.type">
-                                <span>{{ accountBalanceOrAvailableCredit(account, undefined, showAvailableCreditForCreditCard, showAccountBalance) }}</span>
+                            <div class="folio-account-card-amount">
+                                {{ accountBalanceOrAvailableCredit(account, undefined, showAvailableCreditForCreditCard, showAccountBalance) }}
+                            </div>
+                            <div class="folio-account-card-meta">
+                                <span class="account-repayment-status" :class="`account-repayment-status--${getRepaymentTone(getRepaymentSummary(account)?.state.level)}`"
+                                      v-if="shouldShowRepaymentBadge(getRepaymentSummary(account))">
+                                    {{ getRepaymentLabel(getRepaymentSummary(account)) }}
+                                </span>
+                                <span v-else-if="account.comment">{{ account.comment }}</span>
+                                <span v-else-if="account.type === AccountType.MultiSubAccounts.type && account.subAccounts">
+                                    {{ account.subAccounts.length }} {{ tt('Accounts') }}
+                                </span>
                             </div>
                         </div>
-                        <li v-if="account.type === AccountType.MultiSubAccounts.type">
-                            <ul class="no-padding">
-                                <f7-list-item class="no-sortable nested-list-item-child"
-                                              :class="{ 'actual-first-child': subAccount.id === firstShowingIds.subAccounts[account.id], 'actual-last-child': subAccount.id === lastShowingIds.subAccounts[account.id] }"
-                                              :id="getAccountDomId(subAccount)"
-                                              :title="subAccount.name" :footer="getSubAccountFooter(subAccount)"
-                                              :after="showAvailableCreditForCreditCard && account.category === AccountCategory.CreditCard.type ? subAccountAvailableCredit(account, subAccount, showAccountBalance) : accountBalance(account, subAccount.id, showAccountBalance)"
-                                              :link="!sortable ? '/transaction/list?accountIds=' + subAccount.id : null"
-                                              :key="subAccount.id"
-                                              v-for="subAccount in account.subAccounts"
-                                              v-show="showHidden || !subAccount.hidden"
-                                >
-                                    <template #media>
-                                        <ItemIcon :icon-type="getAccountIconType(subAccount.iconType)" :icon-id="subAccount.icon" :color="subAccount.color">
-                                            <f7-badge color="gray" class="right-bottom-icon" v-if="subAccount.hidden">
-                                                <f7-icon f7="eye_slash_fill"></f7-icon>
-                                            </f7-badge>
-                                        </ItemIcon>
-                                    </template>
-                                </f7-list-item>
-                            </ul>
-                        </li>
+                        <template v-else>
+                            <div class="nested-list-item-inner display-flex padding-top-half padding-bottom-half">
+                                <ItemIcon :icon-type="getAccountIconType(account.iconType)" :icon-id="account.icon" :color="account.color"
+                                          v-if="account.type === AccountType.MultiSubAccounts.type && hasVisibleSubAccount(account)">
+                                    <f7-badge color="gray" class="right-bottom-icon" v-if="account.hidden">
+                                        <f7-icon f7="eye_slash_fill"></f7-icon>
+                                    </f7-badge>
+                                </ItemIcon>
+                                <div class="nested-list-item-title">
+                                    <span>{{ account.name }}</span>
+                                    <div class="item-footer" v-if="account.comment">{{ account.comment }}</div>
+                                    <div class="item-footer account-repayment-status" :class="`account-repayment-status--${getRepaymentTone(getRepaymentSummary(account)?.state.level)}`"
+                                         v-if="shouldShowRepaymentBadge(getRepaymentSummary(account))">
+                                        {{ getRepaymentLabel(getRepaymentSummary(account)) }}
+                                    </div>
+                                </div>
+                                <div class="nested-list-item-after" v-if="account.type === AccountType.MultiSubAccounts.type">
+                                    <span>{{ accountBalanceOrAvailableCredit(account, undefined, showAvailableCreditForCreditCard, showAccountBalance) }}</span>
+                                </div>
+                            </div>
+                            <li v-if="account.type === AccountType.MultiSubAccounts.type">
+                                <ul class="no-padding">
+                                    <f7-list-item class="no-sortable nested-list-item-child"
+                                                  :class="{ 'actual-first-child': subAccount.id === firstShowingIds.subAccounts[account.id], 'actual-last-child': subAccount.id === lastShowingIds.subAccounts[account.id] }"
+                                                  :id="getAccountDomId(subAccount)"
+                                                  :title="subAccount.name" :footer="getSubAccountFooter(subAccount)"
+                                                  :after="showAvailableCreditForCreditCard && account.category === AccountCategory.CreditCard.type ? subAccountAvailableCredit(account, subAccount, showAccountBalance) : accountBalance(account, subAccount.id, showAccountBalance)"
+                                                  :link="!sortable ? '/transaction/list?accountIds=' + subAccount.id : null"
+                                                  :key="subAccount.id"
+                                                  v-for="subAccount in account.subAccounts"
+                                                  v-show="showHidden || !subAccount.hidden"
+                                    >
+                                        <template #media>
+                                            <ItemIcon :icon-type="getAccountIconType(subAccount.iconType)" :icon-id="subAccount.icon" :color="subAccount.color">
+                                                <f7-badge color="gray" class="right-bottom-icon" v-if="subAccount.hidden">
+                                                    <f7-icon f7="eye_slash_fill"></f7-icon>
+                                                </f7-badge>
+                                            </ItemIcon>
+                                        </template>
+                                    </f7-list-item>
+                                </ul>
+                            </li>
+                        </template>
                     </template>
                     <f7-swipeout-actions :left="textDirection === TextDirection.LTR"
                                          :right="textDirection === TextDirection.RTL"
@@ -300,8 +336,16 @@ const creditCardCycleStore = useCreditCardCycleStore();
 
 const { getRepaymentSummary, getRepaymentLabel, getRepaymentTone, shouldShowRepaymentBadge } = useCreditCardRepaymentDisplayBase();
 
+const ACCOUNT_VIEW_MODE_KEY = 'folio.account.list.view';
+
 const loadingError = ref<unknown | null>(null);
 const sortable = ref<boolean>(false);
+const accountViewMode = ref<'list' | 'grid'>(localStorage.getItem(ACCOUNT_VIEW_MODE_KEY) === 'grid' ? 'grid' : 'list');
+
+function setAccountViewMode(mode: 'list' | 'grid'): void {
+    accountViewMode.value = mode;
+    localStorage.setItem(ACCOUNT_VIEW_MODE_KEY, mode);
+}
 const accountForMoreActionSheet = ref<Account | null>(null);
 const accountToDelete = ref<Account | null>(null);
 const accountToClearTransactions = ref<Account | null>(null);
@@ -753,33 +797,8 @@ init();
 </script>
 
 <style>
-.account-overview-card {
-    background-color: var(--f7-color-yellow);
-}
-
-.dark .account-overview-card {
-    background-color: var(--f7-theme-color);
-}
-
-.dark .account-overview-card a {
-    color: var(--f7-text-color);
-    opacity: 0.6;
-}
-
-.net-assets {
-    font-size: 1.5em;
-}
-
-.account-overview-info {
-    opacity: 0.6;
-}
-
-.account-overview-info > span {
-    margin-inline-end: 4px;
-}
-
-.account-overview-info > span:last-child {
-    margin-inline-end: 0;
+.account-overview-card .account-overview-info {
+    opacity: 0.85;
 }
 
 .account-list {

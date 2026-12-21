@@ -34,4 +34,8 @@ var (
 	ErrInvalidUserAvatarTokenExpiredTime              = NewSystemError(SystemSubcategorySetting, 27, http.StatusInternalServerError, "invalid user avatar token expired time")
 	ErrInvalidUserCustomIconTokenExpiredTime          = NewSystemError(SystemSubcategorySetting, 28, http.StatusInternalServerError, "invalid user custom icon token expired time")
 	ErrInvalidTransactionPictureTokenExpiredTime      = NewSystemError(SystemSubcategorySetting, 29, http.StatusInternalServerError, "invalid transaction picture token expired time")
+	ErrInvalidLarkBotDomain                           = NewSystemError(SystemSubcategorySetting, 30, http.StatusInternalServerError, "invalid lark bot domain")
+	ErrInvalidLarkBotUserId                           = NewSystemError(SystemSubcategorySetting, 31, http.StatusInternalServerError, "invalid lark bot user id")
+	ErrInvalidLarkBotTimezone                         = NewSystemError(SystemSubcategorySetting, 32, http.StatusInternalServerError, "invalid lark bot timezone")
+	ErrInvalidLarkBotConfig                           = NewSystemError(SystemSubcategorySetting, 33, http.StatusInternalServerError, "invalid lark bot config")
 )

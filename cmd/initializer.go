@@ -208,6 +208,10 @@ func getConfigWithoutSensitiveData(config *settings.Config) *settings.Config {
 		removeSensitiveDataFromLLMConfig(clonedConfig.CodingAssistantLLMConfig)
 	}
 
+	if clonedConfig.LarkBotConfig != nil && clonedConfig.LarkBotConfig.AppSecret != "" {
+		clonedConfig.LarkBotConfig.AppSecret = "****"
+	}
+
 	if clonedConfig.SecretKey != "" {
 		clonedConfig.SecretKey = "****"
 	}

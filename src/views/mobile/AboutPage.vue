@@ -146,7 +146,8 @@ import { ref, computed } from 'vue';
 
 import type { LanguageOption } from '@/locales/index.ts';
 import { useI18n } from '@/locales/helpers.ts';
-import { useI18nUIComponents, isiOSHomeScreenMode, showLoading, hideLoading } from '@/lib/ui/mobile.ts';
+import { useI18nUIComponents, isiOSHomeScreenMode, getWebClipSafeAreaState, showLoading, hideLoading } from '@/lib/ui/mobile.ts';
+import type { WebClipSafeAreaState } from '@/lib/ui/mobile.ts';
 import { useAboutPageBase } from '@/views/base/AboutPageBase.ts';
 
 import { isWebAuthnCompletelySupported } from '@/lib/webauthn.ts';
@@ -179,12 +180,23 @@ const allLanguages = computed<LanguageOption[]>(() => getAllLanguageOptions(fals
 const forceShowRefreshBrowserCacheMenu = computed<boolean>(() => versionClickCount.value >= 5);
 
 function updateDiagnosisInformation(supportsWebAuthn: boolean, hasClipboardPermission: boolean, hasGeolocationPermission: boolean): void {
+    const webClipState: WebClipSafeAreaState = getWebClipSafeAreaState();
+
     diagnosisInformation.value =
         `Folio Frontend Version: ${clientVersion}\n` +
         `Folio Backend Version: ${serverDisplayVersion.value}\n` +
         `User Agent: ${navigator.userAgent}\n` +
+        `Platform: ${navigator.platform} (deprecated)\n` +
         `Security Context: ${window.isSecureContext}\n` +
         `Standalone: ${isiOSHomeScreenMode()}\n` +
+        `Web Clip Standalone: ${webClipState.standalone}\n` +
+        `display-mode standalone / fullscreen: ${!!window.matchMedia && window.matchMedia('(display-mode: standalone)').matches} / ${!!window.matchMedia && window.matchMedia('(display-mode: fullscreen)').matches}\n` +
+        `Status Bar Style: ${document.querySelector('meta[name=apple-mobile-web-app-status-bar-style]')?.getAttribute('content')}\n` +
+        `Safe Area Top / Bottom: ${webClipState.insetTop} / ${webClipState.insetBottom}\n` +
+        `screen.height / innerHeight: ${webClipState.screenHeight} / ${webClipState.innerHeight}\n` +
+        `Root height: ${getComputedStyle(document.documentElement).height}\n` +
+        `External Gap (unreachable by DOM): ${webClipState.externalGap}\n` +
+        `Duplicate Bottom Inset: ${webClipState.duplicateBottomInset}\n` +
         `Service Worker Supported: ${!!navigator.serviceWorker}\n` +
         `Service Worker Active: ${!!navigator.serviceWorker && !!navigator.serviceWorker.controller ? 'Yes' : 'No'}\n` +
         `Service Worker State: ${!!navigator.serviceWorker && !!navigator.serviceWorker.controller ? navigator.serviceWorker.controller.state : 'N/A'}\n` +

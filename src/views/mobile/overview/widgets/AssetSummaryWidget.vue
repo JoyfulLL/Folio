@@ -1,11 +1,11 @@
 <template>
-    <f7-card class="account-overview-card no-margin-top margin-bottom" :class="{ 'skeleton-text': loading }" :style="cardStyle">
+    <f7-card class="account-overview-card folio-hero-card no-margin-top margin-bottom" :class="{ 'skeleton-text': loading, 'folio-account-strip': scene === 'accountList' }" :style="cardStyle">
         <f7-card-header class="display-block" :style="cardHeaderStyle">
-            <p class="no-margin">
+            <p class="no-margin folio-hero-eyebrow">
                 <small class="card-header-content" v-if="loading">Net assets</small>
                 <small class="card-header-content" v-else-if="!loading">{{ tt('Net assets') }}</small>
             </p>
-            <p class="no-margin">
+            <p class="no-margin folio-hero-amount">
                 <span class="net-assets" v-if="loading">0.00 USD</span>
                 <span class="net-assets" v-else-if="!loading">{{ netAssets }}</span>
                 <f7-link class="display-inline-flex margin-inline-start-half" :style="iconStyle"
@@ -16,10 +16,10 @@
                 </f7-link>
             </p>
             <p class="no-margin">
-                <small class="account-overview-info" v-if="loading">
+                <small class="account-overview-info folio-hero-meta" v-if="loading">
                     <span>Total assets | Total liabilities</span>
                 </small>
-                <small class="account-overview-info" v-else-if="!loading">
+                <small class="account-overview-info folio-hero-meta" v-else-if="!loading">
                     <span>{{ tt('Total assets') }}</span>
                     <span>{{ totalAssets }}</span>
                     <span>|</span>
@@ -83,7 +83,9 @@ const cardHeaderStyle = computed<Record<string, string>>(() => {
         color: getDisplayColor(foregroundColor.value)
     };
 
-    if (props.height === 1) {
+    if (props.scene === 'accountList') {
+        finalStyle['padding-top'] = '14px';
+    } else if (props.height === 1) {
         finalStyle['padding-top'] = '10px';
     } else if (props.height === 2) {
         finalStyle['padding-top'] = '60px';

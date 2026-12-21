@@ -30,7 +30,7 @@ import { initMapProvider } from '@/lib/map/index.ts';
 import { isUserLogined, isUserUnlocked } from '@/lib/userstate.ts';
 import { updateMapCacheExpiration, updateTransactionPictureCacheExpiration } from '@/lib/cache.ts';
 import { setExpenseAndIncomeAmountColor } from '@/lib/ui/common.ts';
-import { isiOSHomeScreenMode, isModalShowing, setAppFontSize } from '@/lib/ui/mobile.ts';
+import { isStandaloneWebApp, isModalShowing, setAppFontSize, syncWebClipSafeAreaInsets } from '@/lib/ui/mobile.ts';
 import logger from '@/lib/logger.ts';
 
 const { tt, getCurrentLanguageInfo, setLanguage, initLocale } = useI18n();
@@ -99,7 +99,12 @@ const f7params = ref<Framework7Parameters>({
     },
     view: {
         animate: isEnableAnimate(),
-        browserHistory: !isiOSHomeScreenMode(),
+        // A Web Clip must not use the browser URL as the initial page. iOS keeps the
+        // last path in the WebView's URL across a background kill, so on relaunch F7
+        // would restore that page (e.g. /account/list) instead of home. navigator.standalone
+        // is the only reliable standalone signal here — display-mode and navigator.platform
+        // both misreport on iOS 26.
+        browserHistory: !isStandaloneWebApp(),
         browserHistoryInitialMatch: true,
         browserHistoryAnimate: false,
         iosSwipeBack: isEnableSwipeBack(),
@@ -117,7 +122,10 @@ const currentPageIsAuth = ref<boolean>(false);
 const currentNotificationContent = computed<string | null>(() => rootStore.currentNotification);
 
 function setThemeColorMeta(darkMode: boolean | undefined): void {
-    let color = '#f6f6f8';
+    // Match Framework7's iOS page background exactly. iOS standalone Web Clips
+    // paint the status-bar / bottom-bar area with this colour, so any other
+    // value shows up as a visible band at the bottom of the screen.
+    let color = '#efeff4';
 
     if (hasPushPopupBackdrop.value) {
         color = '#000';
@@ -126,7 +134,7 @@ function setThemeColorMeta(darkMode: boolean | undefined): void {
     } else if (currentPageIsAuth.value) {
         color = darkMode ? '#000' : '#fff';
     } else {
-        color = darkMode ? '#121212' : '#f6f6f8';
+        color = darkMode ? '#000' : '#efeff4';
     }
 
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', color);
@@ -150,14 +158,28 @@ function onBackdropChanged(element: { push?: boolean, opened?: boolean }): void 
 
 onMounted(() => {
     setAppFontSize(settingsStore.appSettings.fontSize);
+    syncWebClipSafeAreaInsets();
+
+    window.addEventListener('resize', syncWebClipSafeAreaInsets);
+    window.addEventListener('orientationchange', syncWebClipSafeAreaInsets);
+    // iOS can change innerHeight without firing a resize (returning from background,
+    // the keyboard, a Web Clip re-activating), which would leave the class stale.
+    document.addEventListener('visibilitychange', syncWebClipSafeAreaInsets);
+    window.visualViewport?.addEventListener('resize', syncWebClipSafeAreaInsets);
 
     f7ready((f7) => {
         environmentsStore.framework7DarkMode = f7.darkMode;
+        // Framework7 only adds the "ios" class to <html> once the app is initialised, so
+        // re-run the measurement here as well as in onMounted.
+        syncWebClipSafeAreaInsets();
         const currentPageEl = document.querySelector<HTMLElement>('.page-current');
         currentPageIsAuth.value = !!currentPageEl?.classList.contains('login-page');
         setThemeColorMeta(f7.darkMode);
 
-        f7.on('pageAfterIn', (page: { el?: HTMLElement }) => updatePageThemeColor(page));
+        f7.on('pageAfterIn', (page: { el?: HTMLElement }) => {
+            syncWebClipSafeAreaInsets();
+            updatePageThemeColor(page);
+        });
         f7.on('actionsOpen', (actions: Actions.Actions) => onBackdropChanged(actions));
         f7.on('actionsClose', (actions: Actions.Actions) => onBackdropChanged(actions));
         f7.on('dialogOpen', (dialog: Dialog.Dialog) => onBackdropChanged(dialog));

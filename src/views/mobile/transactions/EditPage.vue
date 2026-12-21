@@ -520,7 +520,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, useTemplateRef } from 'vue';
+import { ref, computed, watch, useTemplateRef } from 'vue';
 import type { PhotoBrowser, Router } from 'framework7/types';
 
 import { useI18n } from '@/locales/helpers.ts';
@@ -680,6 +680,10 @@ const showGeoLocationActionSheet = ref<boolean>(false);
 const showMoreActionSheet = ref<boolean>(false);
 const showSourceAmountSheet = ref<boolean>(false);
 const showDestinationAmountSheet = ref<boolean>(false);
+/** Only a fresh "add transaction" form pops the amount pad; edits, templates, duplicates and AI-prefilled forms keep their own flow. **/
+const autoOpenAmountPadForNewTransaction = ref<boolean>(false);
+const amountPadAutoOpened = ref<boolean>(false);
+const pageHasAppeared = ref<boolean>(false);
 const showCategorySheet = ref<boolean>(false);
 const showSourceAccountSheet = ref<boolean>(false);
 const showDestinationAccountSheet = ref<boolean>(false);
@@ -1069,6 +1073,15 @@ function init(): void {
 
         loading.value = false;
 
+        // A plain "add transaction" form should start with the amount pad open,
+        // so typing can begin immediately after the + button opens the page.
+        if (mode.value === TransactionEditPageMode.Add
+            && pageTypeAndMode?.type === TransactionEditPageType.Transaction
+            && !query['id'] && !query['templateId'] && !query['amount']
+            && !isDefined(props.autoRecognizeClipboardText) && !props.autoUploadPicture) {
+            autoOpenAmountPadForNewTransaction.value = true;
+        }
+
         if (isDefined(props.autoRecognizeClipboardText)) {
             pastedText.value = props.autoRecognizeClipboardText;
 
@@ -1455,8 +1468,27 @@ function onUploadPicture(event: Event): void {
     uploadPicture(pictureFile);
 }
 
+/**
+ * Open the amount pad only once both the page transition (pageAfterIn) and the
+ * initial data load have finished. Opening it earlier makes Framework7 mount
+ * the sheet behind the incoming page, where it is invisible but still blocks
+ * the back gesture.
+ **/
+function tryAutoOpenAmountPad(): void {
+    if (!autoOpenAmountPadForNewTransaction.value || amountPadAutoOpened.value || !pageHasAppeared.value || loading.value) {
+        return;
+    }
+
+    amountPadAutoOpened.value = true;
+    showSourceAmountSheet.value = true;
+}
+
+watch([autoOpenAmountPadForNewTransaction, pageHasAppeared, loading], tryAutoOpenAmountPad);
+
 function onPageAfterIn(): void {
     routeBackOnError(props.f7router, loadingError);
+    pageHasAppeared.value = true;
+    tryAutoOpenAmountPad();
 
     if (settingsStore.appSettings.autoGetCurrentGeoLocation && mode.value === TransactionEditPageMode.Add
         && !geoLocationStatus.value && !transaction.value.geoLocation) {

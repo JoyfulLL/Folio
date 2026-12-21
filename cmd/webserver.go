@@ -19,6 +19,7 @@ import (
 	"github.com/mayswind/ezbookkeeping/pkg/core"
 	"github.com/mayswind/ezbookkeeping/pkg/cron"
 	"github.com/mayswind/ezbookkeeping/pkg/errs"
+	"github.com/mayswind/ezbookkeeping/pkg/larkbot"
 	"github.com/mayswind/ezbookkeeping/pkg/log"
 	"github.com/mayswind/ezbookkeeping/pkg/mcp"
 	"github.com/mayswind/ezbookkeeping/pkg/middlewares"
@@ -77,6 +78,13 @@ func startWebServer(c *core.CliContext) error {
 
 	if err != nil {
 		log.BootErrorf(c, "[webserver.startWebServer] initializes oauth 2.0 provider failed, because %s", err.Error())
+		return err
+	}
+
+	err = larkbot.Start(c, config)
+
+	if err != nil {
+		log.BootErrorf(c, "[webserver.startWebServer] starts lark bot failed, because %s", err.Error())
 		return err
 	}
 
@@ -499,12 +507,14 @@ func startWebServer(c *core.CliContext) error {
 			if config.TextRecognitionLLMConfig != nil && config.TextRecognitionLLMConfig.LLMProvider != "" {
 				if config.TransactionFromAITextRecognition {
 					apiV1Route.POST("/llm/transactions/recognize_text.json", bindApi(api.LargeLanguageModels.RecognizeTransactionTextHandler, config))
+					apiV1Route.POST("/llm/transactions/recognize_and_add_text.json", bindApi(api.LargeLanguageModels.TransactionTextAutoAddHandler, config))
 				}
 			}
 
 			if config.ReceiptImageRecognitionLLMConfig != nil && config.ReceiptImageRecognitionLLMConfig.LLMProvider != "" {
 				if config.TransactionFromAIImageRecognition {
 					apiV1Route.POST("/llm/transactions/recognize_receipt_image.json", bindApi(api.LargeLanguageModels.RecognizeReceiptImageHandler, config))
+					apiV1Route.POST("/llm/transactions/recognize_and_add_receipt_image.json", bindApi(api.LargeLanguageModels.ReceiptImageTransactionAddHandler, config))
 				}
 			}
 

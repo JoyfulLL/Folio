@@ -43,9 +43,12 @@
 
     > ul {
         overflow: hidden;
-        border: 1px solid rgba(var(--ebk-primary-color), 0.18);
-        border-radius: 16px;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
+        border: 1px solid var(--folio-glass-stroke, rgba(var(--ebk-primary-color), 0.18));
+        border-radius: var(--folio-radius-card, 16px);
+        background-color: var(--folio-glass-tint, var(--f7-card-bg-color));
+        -webkit-backdrop-filter: saturate(180%) blur(16px);
+        backdrop-filter: saturate(180%) blur(16px);
+        box-shadow: var(--folio-card-shadow, 0 8px 24px rgba(0, 0, 0, 0.06));
         transition: border-color 160ms ease, box-shadow 160ms ease;
     }
 

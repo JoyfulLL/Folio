@@ -1,0 +1,174 @@
+/**
+ * Account list view switch.
+ *
+ * "list" keeps Framework7's native inset list (swipeout, sorting and nested
+ * sub-accounts intact). "grid" re-skins the SAME <f7-list> wrappers into a
+ * uniform two-column card grid: ListPage.vue renders a purpose-built
+ * .folio-account-card inside the #title slot for this mode, while all the
+ * Framework7 list-item chrome (media, after, chevron, dividers) is hidden here.
+ * Keeping the list wrappers means links, taphold sorting and swipeout actions
+ * still work. Sorting temporarily falls back to the list markup in Vue.
+ **/
+.folio-account-view-switch .segmented {
+    margin: 0;
+}
+
+.folio-account-view-switch .button {
+    font-size: 13px;
+}
+
+.folio-account-grid {
+    background: transparent !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+}
+
+.folio-account-grid > ul {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 12px;
+    padding: 0;
+    background: transparent !important;
+    border-radius: 0 !important;
+}
+
+.folio-account-grid > ul::before,
+.folio-account-grid > ul::after {
+    display: none !important;
+}
+
+/** Group titles span both columns and keep their own (short) height. **/
+.folio-account-grid > ul > li.list-group-title {
+    grid-column: 1 / -1;
+    height: auto !important;
+    min-height: 0 !important;
+    padding: 4px 0;
+    background: transparent !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+}
+
+/** The inset-list hairline belongs to the list skin, not to a card grid. **/
+.folio-account-grid > ul > li.list-group-title::before,
+.folio-account-grid > ul > li.list-group-title::after {
+    display: none !important;
+}
+
+/** Every account card is exactly the same rectangle. **/
+.folio-account-grid > ul > li:not(.list-group-title) {
+    display: flex;
+    height: 96px;
+    min-height: 96px;
+    padding: 0;
+    background: var(--folio-surface-raised);
+    border: 0.5px solid var(--folio-border);
+    border-radius: var(--folio-radius-tile) !important;
+    box-shadow: var(--folio-card-shadow);
+    overflow: hidden;
+
+    > .item-link,
+    > .swipeout-content,
+    > .swipeout-content > .item-link {
+        width: 100%;
+        height: 100%;
+    }
+
+    .item-content {
+        height: 100% !important;
+        min-height: 0 !important;
+        padding: 0 12px !important;
+        align-items: stretch;
+    }
+
+    /** The card draws its own icon; hide F7's media/after/chevron chrome. **/
+    .item-media,
+    .item-after {
+        display: none !important;
+    }
+
+    .item-inner {
+        width: 100% !important;
+        min-width: 0;
+        min-height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        flex-direction: column;
+        align-items: stretch;
+        justify-content: center;
+    }
+
+    .item-inner::before,
+    .item-inner::after,
+    .item-content::after {
+        display: none !important;
+    }
+
+    .item-title-row,
+    .item-title {
+        width: 100% !important;
+        max-width: 100%;
+        min-width: 0;
+        flex-direction: column;
+        align-items: stretch;
+        overflow: hidden;
+        white-space: nowrap;
+    }
+}
+
+.folio-account-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 6px;
+    height: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+.folio-account-card-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.folio-account-card-head > .icon {
+    flex: 0 0 auto;
+    font-size: 24px;
+}
+
+.folio-account-card-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--folio-text-primary);
+}
+
+.folio-account-card-amount {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 18px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--folio-text-primary);
+}
+
+.folio-account-card-meta {
+    height: 14px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11px;
+    line-height: 14px;
+    color: var(--folio-text-secondary);
+}
+
+.folio-account-grid .account-repayment-status {
+    font-size: 11px;
+}
