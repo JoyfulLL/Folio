@@ -1,6 +1,5 @@
 import { type NavigationGuardReturn, createRouter, createWebHashHistory } from 'vue-router';
 
-import { TemplateType } from '@/core/template.ts';
 import { isUserLogined, isUserUnlocked } from '@/lib/userstate.ts';
 
 /**
@@ -26,6 +25,7 @@ const AccountLiabilitiesPage = () => import('@/views/desktop/accounts/Liabilitie
 const TransactionCategoryListPage = () => import('@/views/desktop/categories/ListPage.vue');
 const TransactionTagListPage = () => import('@/views/desktop/tags/ListPage.vue');
 const TransactionTemplateListPage = () => import('@/views/desktop/templates/ListPage.vue');
+const ScheduledTransactionListPage = () => import('@/views/desktop/schedules/ListPage.vue');
 const UserCustomIconListPage = () => import('@/views/desktop/customicons/ListPage.vue');
 const ImportPresetsListPage = () => import('@/views/desktop/presets/ImportPresetsListPage.vue');
 const OverviewLayoutEditorPage = () => import('@/views/desktop/overview/LayoutEditorPage.vue');
@@ -186,18 +186,12 @@ const router = createRouter({
                 {
                     path: '/template/list',
                     component: TransactionTemplateListPage,
-                    beforeEnter: checkLogin,
-                    props: {
-                        initType: TemplateType.Normal.type
-                    }
+                    beforeEnter: checkLogin
                 },
                 {
                     path: '/schedule/list',
-                    component: TransactionTemplateListPage,
-                    beforeEnter: checkLogin,
-                    props: {
-                        initType: TemplateType.Schedule.type
-                    }
+                    component: ScheduledTransactionListPage,
+                    beforeEnter: checkLogin
                 },
                 {
                     path: '/custom_icon/list',

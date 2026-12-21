@@ -1,5 +1,6 @@
 import fs from 'fs';
 import { resolve } from 'path';
+import { constants, gzipSync } from 'zlib';
 
 import { type UserConfig, type Plugin, defineConfig } from 'vite'
 import type { Plugin as RollupPlugin } from 'rollup';
@@ -69,6 +70,33 @@ function pwaServiceWorkerOutputCompat(): RollupPlugin {
             rolldownOptions.codeSplitting = false;
 
             return rolldownOptions;
+        }
+    };
+}
+
+function compressStaticFiles(): Plugin {
+    function compressDirectory(directory: string): void {
+        for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+            const filePath = resolve(directory, entry.name);
+
+            if (entry.isDirectory()) {
+                compressDirectory(filePath);
+            } else if (entry.isFile() && /\.(css|csv|eot|html|ico|js|json|png|svg|tsv|ttf|txt)$/i.test(entry.name)) {
+                const content = fs.readFileSync(filePath);
+                fs.writeFileSync(`${filePath}.gz`, gzipSync(content, { level: constants.Z_BEST_COMPRESSION }));
+            }
+        }
+    }
+
+    return {
+        name: 'compress-static-files',
+        apply: 'build',
+        closeBundle: {
+            order: 'post',
+            sequential: true,
+            handler(): void {
+                compressDirectory(BUILD_DIR);
+            }
         }
     };
 }
@@ -236,7 +264,8 @@ export default defineConfig(() => {
                         rollup: [pwaServiceWorkerOutputCompat()]
                     }
                 }
-            })
+            }),
+            compressStaticFiles()
         ],
         worker: {
             plugins: () => [

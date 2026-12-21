@@ -25,7 +25,7 @@ import type {
     CreditCardRepaymentStatusResponse
 } from '@/models/credit_card_repayment_status.ts';
 
-import { isArray, isEquals, arrayItemToObjectField } from '@/lib/common.ts';
+import { isArray, arrayItemToObjectField } from '@/lib/common.ts';
 import { BIG_DECIMAL_ZERO, parseBigDecimal } from '@/lib/numeral.ts';
 import { getCategorizedAccountsMap, getAllFilteredAccountsBalance } from '@/lib/account.ts';
 import services from '@/lib/services.ts';
@@ -1192,7 +1192,7 @@ export const useAccountsStore = defineStore('accounts', () => {
                 collectCreditCardRepaymentStatuses(data.result);
                 const accounts = Account.sortAccounts(Account.ofMulti(data.result), settingsStore.accountCategoryDisplayOrders);
 
-                if (force && data.result && isEquals(allAccounts.value, accounts)) {
+                if (force && data.result && Account.equalsMulti(allAccounts.value, accounts)) {
                     loadingPromise = null;
                     reject({ message: 'Account list is up to date', isUpToDate: true });
                     return;

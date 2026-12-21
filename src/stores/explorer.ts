@@ -81,6 +81,7 @@ import {
     getDateRangeByDateType,
     getFiscalYearFromUnixTime
 } from '@/lib/datetime.ts';
+import { getCoordinateGridKey } from '@/lib/coordinate.ts';
 import { generateRandomUUID } from '@/lib/misc.ts';
 import services, { type ApiResponsePromise } from '@/lib/services.ts';
 import logger from '@/lib/logger.ts';
@@ -772,6 +773,15 @@ export const useExplorersStore = defineStore('explorers', () => {
                     categoryDisplayOrders: [Number.MAX_SAFE_INTEGER]
                 };
             }
+        } else if (dimension === TransactionExplorerDataDimension.GeoLocation) {
+            const categoryId = getCoordinateGridKey(transaction.geoLocation, mapZoomLevel.value);
+
+            return {
+                categoryName: categoryId,
+                categoryId: categoryId,
+                categoryIdType: TransactionExplorerDimensionType.Other,
+                categoryDisplayOrders: [0]
+            };
         } else {
             return {
                 categoryName: '',
@@ -938,6 +948,7 @@ export const useExplorersStore = defineStore('explorers', () => {
     const allExplorationBasicInfos = ref<InsightsExplorerBasicInfo[]>([]);
     const allExplorationBasicInfosMap = ref<Record<string, InsightsExplorerBasicInfo>>({});
     const currentExploration = ref<InsightsExplorer>(InsightsExplorer.createNewExplorer(generateRandomUUID()));
+    const mapZoomLevel = ref<number>(4);
     const insightsExplorerListStateInvalid = ref<boolean>(true);
 
     const allTransactions = computed<TransactionInsightDataItem[]>(() => {
@@ -2014,6 +2025,7 @@ export const useExplorersStore = defineStore('explorers', () => {
         allExplorationBasicInfos,
         allExplorationBasicInfosMap,
         currentExploration,
+        mapZoomLevel,
         insightsExplorerListStateInvalid,
         // computed
         isUsingAmountRange,

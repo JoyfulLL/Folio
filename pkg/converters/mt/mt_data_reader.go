@@ -101,6 +101,11 @@ func (r *mt940DataReader) read(ctx core.Context) (*mt940Data, error) {
 				return nil, err
 			}
 
+			if currentStatement != nil {
+				data.Statements = append(data.Statements, currentStatement)
+				currentStatement = nil
+			}
+
 			data.ClosingBalance = balance
 			lastTag = line[:len(mtTagClosingBalanceF)]
 		} else if strings.HasPrefix(line, mtTagClosingAvailableBalance) {
@@ -152,7 +157,7 @@ func (r *mt940DataReader) parseBalance(ctx core.Context, recordId string, data s
 	// 6!n (date)
 	// 3!a (currency)
 	// 15d (amount)
-	if len(data) < 9 {
+	if len(data) < 10 {
 		return nil, errs.NewImportError(errs.ErrInvalidMT940File, recordId, data)
 	}
 

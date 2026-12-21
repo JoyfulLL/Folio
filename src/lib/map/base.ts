@@ -18,6 +18,7 @@ export interface MapInstance {
     setMapCenterTo(center: Coordinate, zoomLevel: number): void;
     setMapCenterMarker(position: Coordinate): void;
     removeMapCenterMarker(): void;
+    setHeatmapRegions(regions: MapHeatmapRegion[], onClick?: (id: string) => void): void;
     zoomIn(): void;
     zoomOut(): void;
 }
@@ -36,4 +37,13 @@ export interface MapInstanceInitOptions {
     };
     readonly onClick?: (position: Coordinate) => void;
     readonly onZoomChange?: (level: number) => void;
+}
+
+export interface MapHeatmapRegion {
+    readonly id: string;
+    readonly path: Coordinate[];
+    readonly center: Coordinate;
+    readonly color: string;
+    readonly label: string;
+    readonly labelColor: string;
 }

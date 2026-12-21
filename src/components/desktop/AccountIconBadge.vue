@@ -6,7 +6,7 @@
         <span class="account-icon-badge" :style="badgeStyle">
             <img class="account-icon-badge__img" :src="customIconUrl" alt="" draggable="false"
                  v-if="showCustomImage" @error="onCustomImageError" />
-            <i class="account-icon-badge__glyph" :class="systemIconClass" v-else></i>
+            <i class="account-icon-badge__glyph" v-html="systemIconSvg" v-else></i>
         </span>
     </v-badge>
 </template>
@@ -43,7 +43,7 @@ const customImageFailed = ref<boolean>(false);
 
 const showCustomImage = computed<boolean>(() => !!customIconUrl.value && !customImageFailed.value);
 
-const systemIconClass = computed<string>(() => {
+const systemIconSvg = computed<string>(() => {
     if (props.iconType !== 'user-custom') {
         return getAccountIcon(props.iconId);
     }

@@ -120,7 +120,7 @@ function requestResetPassword(): void {
         email: email.value
     }).then(() => {
         requesting.value = false;
-        snackbar.value?.showMessage('Password reset email has been sent');
+        snackbar.value?.showMessage('If the account is eligible for password reset, a password reset email will be sent');
     }).catch(error => {
         requesting.value = false;
 

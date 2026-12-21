@@ -103,7 +103,7 @@ jobs:
       BUILD_PIPELINE: '1'
       CHECK_3RD_API: '0'
       SKIP_TESTS: ${{ inputs.skip_tests }}
-      NODE_OPTIONS: '--max-old-space-size=4096'
+      NODE_OPTIONS: '--max-old-space-size=8192'
       BUILD_DATE: ${{ needs.prepare.outputs.build_date }}
       BUILD_UNIXTIME: ${{ needs.prepare.outputs.build_unixtime }}
     steps:
