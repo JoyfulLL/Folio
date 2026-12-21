@@ -208,6 +208,12 @@
                             </f7-list-item>
                         </f7-list>
                     </f7-accordion-toggle>
+                    <div class="transaction-sticky-date" v-if="pageType === TransactionListPageType.List.type">
+                        <div class="transaction-sticky-date-content" v-if="isStickyDateForMonth(transactionMonthList)">
+                            <span class="transaction-sticky-date-day">{{ stickyTransactionDate?.day }}</span>
+                            <span class="transaction-sticky-date-day-of-week" v-if="stickyTransactionDate?.dayOfWeek">{{ stickyTransactionDate?.dayOfWeek }}</span>
+                        </div>
+                    </div>
                 </f7-block-title>
                 <f7-accordion-content>
                     <f7-block :style="{ height: getTransactionMonthListHeight(transactionMonthList) }"
@@ -804,6 +810,17 @@ const showCustomDateRangeSheet = ref<boolean>(false);
 const showCustomMonthSheet = ref<boolean>(false);
 const showDeleteActionSheet = ref<boolean>(false);
 
+interface StickyTransactionDateInfo {
+    key: string;
+    day: string;
+    dayOfWeek: string;
+    yearDashMonth: TextualYearMonth;
+}
+
+const stickyTransactionDate = ref<StickyTransactionDateInfo | null>(null);
+// Must match the height of .transaction-sticky-date in the styles below.
+const STICKY_TRANSACTION_DATE_HEIGHT = 48;
+
 const textDirection = computed<TextDirection>(() => getCurrentLanguageTextDirection());
 const isDarkMode = computed<boolean>(() => environmentsStore.framework7DarkMode || false);
 
@@ -885,6 +902,10 @@ function getTransactionMonthListDomId(yearMonth: TextualYearMonth): string {
 
 function getTransactionDomId(transaction: Transaction): string {
     return 'transaction_' + transaction.id;
+}
+
+function isStickyDateForMonth(transactionMonthList: TransactionMonthList): boolean {
+    return !!stickyTransactionDate.value && stickyTransactionDate.value.yearDashMonth === transactionMonthList.yearDashMonth;
 }
 
 function isTransactionMonthListInvisible(transactionMonthList: TransactionMonthList): boolean {
@@ -1071,7 +1092,9 @@ function reload(done?: () => void): void {
         }
 
         loading.value = false;
-        setTransactionMonthListHeights(true);
+        setTransactionMonthListHeights(true).then(() => {
+            updateStickyTransactionDate();
+        });
     }).catch(error => {
         if (error.processed || done) {
             loading.value = false;
@@ -1110,7 +1133,9 @@ function loadMore(autoExpand: boolean): void {
         defaultCurrency: selectedAccountDefaultCurrency.value
     }).then(() => {
         loadingMore.value = false;
-        setTransactionMonthListHeights(false);
+        setTransactionMonthListHeights(false).then(() => {
+            updateStickyTransactionDate();
+        });
     }).catch(error => {
         loadingMore.value = false;
 
@@ -1122,6 +1147,7 @@ function loadMore(autoExpand: boolean): void {
 
 function changePageType(type: number): void {
     pageType.value = type;
+    stickyTransactionDate.value = null;
     currentCalendarDate.value = getValidMonthDayOrCurrentDayShortDate(query.value.minTime, currentCalendarDate.value);
 
     if (pageType.value === TransactionListPageType.Calendar.type) {
@@ -1540,6 +1566,10 @@ function onCategoryPopoverOpen(event: { $el: Framework7Dom }): void {
 function onPageAfterIn(): void {
     if (transactionsStore.transactionListStateInvalid && !loading.value) {
         reload();
+    } else {
+        nextTick(() => {
+            updateStickyTransactionDate();
+        });
     }
 
     routeBackOnError(props.f7router, loadingError);
@@ -1548,18 +1578,142 @@ function onPageAfterIn(): void {
 function onResize(): void {
     setTransactionMonthListHeights(true)
         .then(() => {
-            setTransactionMonthListHeights(false);
+            setTransactionMonthListHeights(false).then(() => {
+                updateStickyTransactionDate();
+            });
         });
+}
+
+function updateStickyTransactionDate(): void {
+    if (pageType.value !== TransactionListPageType.List.type || loading.value || noTransaction.value) {
+        stickyTransactionDate.value = null;
+        return;
+    }
+
+    const scrollContainer = document.querySelector<HTMLElement>('.page-current .infinite-scroll-content');
+
+    if (!scrollContainer) {
+        stickyTransactionDate.value = null;
+        return;
+    }
+
+    const scrollRect = scrollContainer.getBoundingClientRect();
+    // Sticky month titles stick below the scroll container's top padding (navbar offset), not at scrollRect.top.
+    const stickyTop = scrollRect.top + (parseFloat(window.getComputedStyle(scrollContainer).paddingTop) || 0);
+    let titleRect: DOMRect | null = null;
+    let titleElement: HTMLElement | null = null;
+
+    for (const candidateTitleElement of document.querySelectorAll<HTMLElement>('.page-current .combination-list-wrapper .block-title')) {
+        const rect = candidateTitleElement.getBoundingClientRect();
+
+        if (Math.abs(rect.top - stickyTop) <= 2 && rect.bottom > stickyTop) {
+            titleRect = rect;
+            titleElement = candidateTitleElement;
+            break;
+        }
+    }
+
+    if (!titleRect || !titleElement) {
+        stickyTransactionDate.value = null;
+        return;
+    }
+
+    // Do not let the date strip outlive its month card at the month boundary; otherwise it overlaps the gap and next month header.
+    const monthWrapperElement = titleElement.closest<HTMLElement>('.combination-list-wrapper');
+
+    if (!monthWrapperElement) {
+        stickyTransactionDate.value = null;
+        return;
+    }
+
+    const stickyDateElement = monthWrapperElement.querySelector<HTMLElement>('.transaction-sticky-date');
+    const stickyDateHeight = stickyDateElement?.getBoundingClientRect().height || STICKY_TRANSACTION_DATE_HEIGHT;
+    const stickyDateBottom = titleRect.bottom + stickyDateHeight;
+
+    if (monthWrapperElement.getBoundingClientRect().bottom < stickyDateBottom) {
+        stickyTransactionDate.value = null;
+        return;
+    }
+
+    // If the next day row is showing its own date and that date would poke out below the pinned date strip,
+    // hide the strip and let the row date remain visible instead of clipping it.
+    const monthListForTitle = monthWrapperElement.querySelector<HTMLElement>('.transaction-month-list');
+
+    if (monthListForTitle) {
+        for (const rowElement of monthListForTitle.querySelectorAll<HTMLElement>('li.transaction-info')) {
+            const rowDateElement = rowElement.querySelector<HTMLElement>('.transaction-date');
+
+            if (!rowDateElement || rowDateElement.style.color === 'transparent') {
+                continue;
+            }
+
+            const rowDateRect = rowDateElement.getBoundingClientRect();
+
+            if (rowDateRect.top < stickyDateBottom && rowDateRect.bottom > stickyDateBottom) {
+                stickyTransactionDate.value = null;
+                return;
+            }
+        }
+    }
+
+    const elementUnderMonthTitle = document.elementsFromPoint(scrollRect.left + scrollRect.width / 2, titleRect.bottom + 4);
+    let transactionRow: HTMLElement | null = null;
+
+    for (const element of elementUnderMonthTitle) {
+        const matched = element.closest<HTMLElement>('li.transaction-info');
+
+        if (matched && scrollContainer.contains(matched)) {
+            transactionRow = matched;
+            break;
+        }
+    }
+
+    if (!transactionRow) {
+        stickyTransactionDate.value = null;
+        return;
+    }
+
+    const dateElement = transactionRow.querySelector<HTMLElement>('.transaction-date');
+    const rowRect = transactionRow.getBoundingClientRect();
+    const dateIsHidden = !!dateElement && dateElement.style.color === 'transparent';
+
+    if (!dateIsHidden && rowRect.top >= titleRect.bottom - 1) {
+        stickyTransactionDate.value = null;
+        return;
+    }
+
+    const day = dateElement?.querySelector<HTMLElement>('.transaction-day')?.textContent?.trim() || '';
+    const dayOfWeek = dateElement?.querySelector<HTMLElement>('.transaction-day-of-week')?.textContent?.trim() || '';
+    const monthListElement = transactionRow.closest<HTMLElement>('.transaction-month-list');
+    const monthIdPrefix = 'transaction_month_list_';
+
+    if (!day || !monthListElement || !monthListElement.id.startsWith(monthIdPrefix)) {
+        stickyTransactionDate.value = null;
+        return;
+    }
+
+    const yearDashMonth = monthListElement.id.substring(monthIdPrefix.length) as TextualYearMonth;
+    const key = `${yearDashMonth}-${day}`;
+    const currentStickyDate = stickyTransactionDate.value;
+
+    if (currentStickyDate && currentStickyDate.key === key && currentStickyDate.day === day &&
+        currentStickyDate.dayOfWeek === dayOfWeek && currentStickyDate.yearDashMonth === yearDashMonth) {
+        return;
+    }
+
+    stickyTransactionDate.value = { key, day, dayOfWeek, yearDashMonth };
 }
 
 function onScroll(): void {
     setTransactionInvisibleYearMonthList();
+    updateStickyTransactionDate();
 }
 
 function onTransactionMonthListCollapseStateChanged(): void {
     setTransactionMonthListHeights(false)
         .then(() => {
             setTransactionInvisibleYearMonthList();
+            updateStickyTransactionDate();
         });
 }
 
@@ -1589,11 +1743,48 @@ init();
     position: sticky;
     top: 0;
     z-index: 10;
+    overflow: visible;
     /** The sticky blur paints the element's box, so give it the same top radius
         as the card below; otherwise scrolling shows square top corners. **/
     border-radius: var(--f7-list-inset-border-radius) var(--f7-list-inset-border-radius) 0 0;
     -webkit-backdrop-filter: saturate(180%) blur(12px);
     backdrop-filter: saturate(180%) blur(12px);
+}
+
+.combination-list-wrapper .block-title .transaction-sticky-date {
+    position: absolute;
+    top: 100%;
+    inset-inline-start: var(--f7-list-item-padding-horizontal);
+    width: calc(var(--ebk-transaction-date-width) + 4px);
+    height: calc(var(--ebk-transaction-day-font-size) * 1.4 + var(--ebk-transaction-day-of-week-font-size) * 1.4 + 9px);
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.transaction-sticky-date-content {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    color: var(--f7-text-color);
+    font-weight: 400;
+    line-height: 1.4;
+    background-color: var(--f7-list-strong-bg-color);
+    white-space: nowrap;
+}
+
+.transaction-sticky-date-day {
+    opacity: 0.6;
+    font-size: var(--ebk-transaction-day-font-size);
+    font-weight: bold;
+    text-align: start;
+}
+
+.transaction-sticky-date-day-of-week {
+    opacity: 0.6;
+    font-size: var(--ebk-transaction-day-of-week-font-size);
 }
 
 .folio-transaction-list .item-after {
