@@ -1695,28 +1695,30 @@ function addByRecognizingImage(): void {
         const recognizedResponse = result.response;
         const autoUploadRecognizedImage = settingsStore.appSettings.autoUploadTransactionPictureForAIRecognition;
 
-        editDialog.value?.open({
-            time: recognizedResponse.time,
-            type: recognizedResponse.type,
-            categoryId: recognizedResponse.categoryId,
-            accountId: recognizedResponse.sourceAccountId,
-            destinationAccountId: recognizedResponse.destinationAccountId,
-            amount: recognizedResponse.sourceAmount,
-            destinationAmount: recognizedResponse.destinationAmount,
-            tagIds: recognizedResponse.tagIds ? recognizedResponse.tagIds.join(',') : undefined,
-            comment: recognizedResponse.comment,
-            autoUploadPicture: autoUploadRecognizedImage ? result.imageFile : undefined,
-            noTransactionDraft: true
-        }).then(result => {
-            if (result && result.message) {
-                snackbar.value?.showMessage(result.message);
-            }
+        return transactionTagsStore.ensureTagsLoaded(recognizedResponse.tagIds).catch(() => undefined).then(() => {
+            return editDialog.value?.open({
+                time: recognizedResponse.time,
+                type: recognizedResponse.type,
+                categoryId: recognizedResponse.categoryId,
+                accountId: recognizedResponse.sourceAccountId,
+                destinationAccountId: recognizedResponse.destinationAccountId,
+                amount: recognizedResponse.sourceAmount,
+                destinationAmount: recognizedResponse.destinationAmount,
+                tagIds: recognizedResponse.tagIds ? recognizedResponse.tagIds.join(',') : undefined,
+                comment: recognizedResponse.comment,
+                autoUploadPicture: autoUploadRecognizedImage ? result.imageFile : undefined,
+                noTransactionDraft: true
+            }).then(result => {
+                if (result && result.message) {
+                    snackbar.value?.showMessage(result.message);
+                }
 
-            reload(false, false);
-        }).catch(error => {
-            if (error) {
-                snackbar.value?.showError(error);
-            }
+                reload(false, false);
+            }).catch(error => {
+                if (error) {
+                    snackbar.value?.showError(error);
+                }
+            });
         });
     });
 }

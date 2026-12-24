@@ -8,7 +8,7 @@
 
 ## 截图
 
-以下桌面端截图都来自同一个演示账号，灌入了一个月的示例流水，覆盖现金、储蓄卡、三张信用卡和一个分期负债账户。移动端截图摄于一台系统语言为日语的 iPhone —— 所有界面在全部 24 种语言下都可用。
+以下桌面端截图都来自同一个演示账号，灌入了一个月的示例流水，覆盖现金、储蓄卡、三张信用卡和一个分期负债账户。移动端截图摄于一台系统语言为日语的 iPhone —— 所有界面在全部 6 种语言下都可用。
 
 ### 桌面端
 
@@ -54,6 +54,7 @@ Folio 是基于 [ezBookkeeping](https://github.com/mayswind/ezbookkeeping) 的�
 - **LLM 文本自动入账接口** —— `POST /api/v1/llm/transactions/recognize_and_add_text.json` 把自由文本交给已配置的大模型识别，并在指定账户上自动创建交易；`recognize_text.json` 只返回识别结果、不落库。可选的显式金额、类型、分类与备注会覆盖模型结果或作为其缺省回退。
 - **飞书／Lark 收据机器人** —— 自建飞书／Lark 应用通过 SDK 长连接接收事件（无需公网 HTTPS 回调）。在私聊里发送付款截图，机器人用图像大模型识别后自动入账并回复结果；可通过 `open_id` 白名单限制使用者。
 - **现成的 iOS 快捷指令** —— [`shortcuts/Folio-Text.shortcut`](shortcuts/Folio-Text.shortcut)（分享文本或剪贴板）与 [`shortcuts/Folio-Screenshot-OCR.shortcut`](shortcuts/Folio-Screenshot-OCR.shortcut)（先截屏，用系统本地 OCR 识别文字，确认后只把文本提交给大模型以节省 token）。模板内为占位凭据，导入后需自行替换，操作见下文「iOS 快捷指令」。
+- **自动入账标签** —— LLM 文本／图片接口和飞书机器人创建的交易会自动打上 **自动入账** 标签；该标签在首次使用时自动创建（无分组、排在末尾），之后直接复用。网页端 AI 识别预填也会带上同一标签，用户确认后保存的识别交易同样带标。
 - **可配置的大模型提供商** —— 支持 `openai`、`openai_compatible`、`openai_responses_compatible`、`anthropic`、`anthropic_compatible`、`openrouter`、`ollama`、`lm_studio` 与 `google_ai`，文本识别、图像识别与 Insights Explorer 编程助手分别配置。只有同时配置了对应小节的 `llm_provider` 与 `[ai]` 开关时，相关 AI 路由才会注册；详见下文「配置大语言模型」。
 
 ### 界面
@@ -292,7 +293,7 @@ sudo folio-update.sh --rollback   # 回滚到最近一次应用备份
 - **桌面端 + 移动端** —— PWA 安装、深色模式、可自定义总览布局
 - **记账** —— 两级账户与分类、图片附件、地图、计划交易、高级筛选
 - **导入导出** —— CSV、Excel、OFX、QFX、QIF、IIF、Camt.052/053、MT940、GnuCash、Firefly III、Beancount 等；自定义列映射、规则与脚本
-- **本地化** —— 24 种语言、多币种、多种汇率来源、多时区、自定义日期与数字格式
+- **本地化** —— 6 种语言、多币种、多种汇率来源、多时区、自定义日期与数字格式
 - **安全** —— 两步验证、OIDC 外部登录、登录限速、应用锁（PIN / WebAuthn）
 - **自动化** —— 每日记账日报、信用卡账单与还款提醒、飞书 / SMTP 通知、LLM 识别、MCP 与 API 工具
 

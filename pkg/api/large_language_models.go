@@ -21,6 +21,9 @@ import (
 	"github.com/mayswind/ezbookkeeping/pkg/utils"
 )
 
+// autoAddTransactionTagName is the tag attached to every transaction created (or prefilled) by AI recognition
+const autoAddTransactionTagName = "自动入账"
+
 // LargeLanguageModelsApi represents large language models api
 type LargeLanguageModelsApi struct {
 	ApiUsingConfig
@@ -417,6 +420,14 @@ func (a *LargeLanguageModelsApi) createAutoAddedTransaction(c core.Context, uid 
 		tagIds = nil
 	}
 
+	autoAddTagId, err := a.getOrCreateAutoAddTransactionTagId(c, uid)
+
+	if err != nil {
+		log.Errorf(c, "[large_language_models.createAutoAddedTransaction] failed to get or create auto-add tag for user \"uid:%d\", because %s", uid, err.Error())
+	} else {
+		tagIds = mergeAutoAddTransactionTagId(tagIds, autoAddTagId)
+	}
+
 	transaction := Transactions.createNewTransactionModel(uid, transactionCreateReq, "127.0.0.1")
 
 	if !user.CanEditTransactionByTransactionTime(transaction.TransactionTime, clientTimezone, sourceAccount, destinationAccount) {
@@ -460,6 +471,103 @@ func (a *LargeLanguageModelsApi) createAutoAddedTransaction(c core.Context, uid 
 func (a *LargeLanguageModelsApi) isTextAutoAddEnabled() bool {
 	config := a.CurrentConfig()
 	return config != nil && config.TextRecognitionLLMConfig != nil && config.TextRecognitionLLMConfig.LLMProvider != "" && config.TransactionFromAITextRecognition
+}
+
+// applyAutoAddTransactionTag appends the auto-add tag id to the recognized transaction response
+func (a *LargeLanguageModelsApi) applyAutoAddTransactionTag(c core.Context, uid int64, recognized *models.RecognizedTransactionResponse) {
+	if recognized == nil {
+		return
+	}
+
+	autoAddTagId, err := a.getOrCreateAutoAddTransactionTagId(c, uid)
+
+	if err != nil {
+		log.Errorf(c, "[large_language_models.applyAutoAddTransactionTag] failed to get or create auto-add tag for user \"uid:%d\", because %s", uid, err.Error())
+		return
+	}
+
+	recognized.TagIds = mergeAutoAddTransactionTagIdString(recognized.TagIds, autoAddTagId)
+}
+
+// getOrCreateAutoAddTransactionTagId returns the tag id of the auto-add tag, creating the tag for the user if needed
+func (a *LargeLanguageModelsApi) getOrCreateAutoAddTransactionTagId(c core.Context, uid int64) (int64, error) {
+	tags, err := a.transactionTags.GetAllTagsByUid(c, uid)
+
+	if err != nil {
+		return 0, err
+	}
+
+	if tagId := findTransactionTagIdByName(tags, autoAddTransactionTagName); tagId > 0 {
+		return tagId, nil
+	}
+
+	maxDisplayOrder, err := a.transactionTags.GetMaxDisplayOrder(c, uid, 0)
+
+	if err != nil {
+		return 0, err
+	}
+
+	tag := &models.TransactionTag{
+		Uid:          uid,
+		TagGroupId:   0,
+		Name:         autoAddTransactionTagName,
+		DisplayOrder: maxDisplayOrder + 1,
+	}
+
+	// CreateTags with skipExists reuses an existing tag with the same name created concurrently
+	err = a.transactionTags.CreateTags(c, uid, []*models.TransactionTag{tag}, true)
+
+	if err != nil {
+		return 0, err
+	}
+
+	if tag.TagId <= 0 {
+		return 0, errs.ErrOperationFailed
+	}
+
+	log.Infof(c, "[large_language_models.getOrCreateAutoAddTransactionTagId] user \"uid:%d\" has got the auto-add tag \"id:%d\" (display order %d)", uid, tag.TagId, tag.DisplayOrder)
+
+	return tag.TagId, nil
+}
+
+func findTransactionTagIdByName(tags []*models.TransactionTag, name string) int64 {
+	for i := 0; i < len(tags); i++ {
+		if tags[i] != nil && tags[i].Name == name {
+			return tags[i].TagId
+		}
+	}
+
+	return 0
+}
+
+func mergeAutoAddTransactionTagId(tagIds []int64, autoAddTagId int64) []int64 {
+	if autoAddTagId <= 0 {
+		return tagIds
+	}
+
+	for i := 0; i < len(tagIds); i++ {
+		if tagIds[i] == autoAddTagId {
+			return tagIds
+		}
+	}
+
+	return append(tagIds, autoAddTagId)
+}
+
+func mergeAutoAddTransactionTagIdString(tagIds []string, autoAddTagId int64) []string {
+	if autoAddTagId <= 0 {
+		return tagIds
+	}
+
+	autoAddTagIdString := utils.Int64ToString(autoAddTagId)
+
+	for i := 0; i < len(tagIds); i++ {
+		if tagIds[i] == autoAddTagIdString {
+			return tagIds
+		}
+	}
+
+	return append(tagIds, autoAddTagIdString)
 }
 
 func (a *LargeLanguageModelsApi) readReceiptImageFromRequest(c *core.WebContext, uid int64, allowContentTypeDetection bool) ([]byte, string, *errs.Error) {
@@ -576,7 +684,15 @@ func (a *LargeLanguageModelsApi) recognizeReceiptImage(c core.Context, uid int64
 		return nil, errs.Or(err, errs.ErrOperationFailed)
 	}
 
-	return a.parseRecognizedTransactionResponse(c, uid, clientTimezone, result, accountMap, expenseCategoryMap, incomeCategoryMap, transferCategoryMap, tagMap)
+	recognizedTransaction, apiErr := a.parseRecognizedTransactionResponse(c, uid, clientTimezone, result, accountMap, expenseCategoryMap, incomeCategoryMap, transferCategoryMap, tagMap)
+
+	if apiErr != nil {
+		return nil, apiErr
+	}
+
+	a.applyAutoAddTransactionTag(c, uid, recognizedTransaction)
+
+	return recognizedTransaction, nil
 }
 
 func (a *LargeLanguageModelsApi) recognizeTransactionText(c core.Context, uid int64, clientTimezone *time.Location, text string) (*models.RecognizedTransactionResponse, *errs.Error) {
@@ -635,7 +751,15 @@ func (a *LargeLanguageModelsApi) recognizeTransactionText(c core.Context, uid in
 		return nil, errs.Or(err, errs.ErrOperationFailed)
 	}
 
-	return a.parseRecognizedTransactionResponse(c, uid, clientTimezone, result, accountMap, expenseCategoryMap, incomeCategoryMap, transferCategoryMap, tagMap)
+	recognizedTransaction, apiErr := a.parseRecognizedTransactionResponse(c, uid, clientTimezone, result, accountMap, expenseCategoryMap, incomeCategoryMap, transferCategoryMap, tagMap)
+
+	if apiErr != nil {
+		return nil, apiErr
+	}
+
+	a.applyAutoAddTransactionTag(c, uid, recognizedTransaction)
+
+	return recognizedTransaction, nil
 }
 
 func (a *LargeLanguageModelsApi) defaultAutoAddTimezone() *time.Location {

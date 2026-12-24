@@ -41,6 +41,7 @@ import {
     labCcDiscover,
     labCcJcb,
     labCcDinersClub,
+    labCcApplePay,
     labPaypal,
     labApplePay,
     labGoogleWallet,
@@ -102,6 +103,7 @@ import {
     lasPaintRoller,
     lasBroom,
     lasTint,
+    lasShower,
     lasFire,
     lasFileInvoice,
     lasTrafficLight,
@@ -255,7 +257,9 @@ import {
     lasMoneyBillWaveAlt,
     labAmazon,
     labEbay,
+    labApple,
     labAppStore,
+    labAppStoreIos,
     labGooglePlay,
     labWindows,
     labKickstarter,
@@ -272,6 +276,7 @@ import {
     labTiktok,
     labSpotify,
     labItunes,
+    labItunesNote,
     labEvernote,
     labAdobe,
     labAws,
@@ -283,6 +288,14 @@ import {
 import { toSvgString } from 'line-awesome/core';
 
 import type { SystemIconInfo } from '@/core/icon.ts';
+
+const labCcUnionPay = {
+    name: 'lab-cc-unionpay',
+    body: '<g transform="translate(0 6) scale(0.125)"><path fill="none" stroke="currentColor" stroke-width="16" d="M50.041631,0.000667563305 L242.726409,0.000667563305 C251.641762,0.000667563305 257.179074,7.25731345 255.085093,16.1897657 L225.396271,143.675416 C223.300736,152.576777 214.380719,159.839641 205.466922,159.839641 L12.7992433,159.839641 C3.908764,159.839641 -1.64098444,152.576777 0.435896208,143.675416 L30.1418186,16.1897657 C32.2186993,7.25731345 41.1278333,0.000667563305 50.041631,0.000667563305 Z"/><path fill="none" stroke="currentColor" stroke-width="16" d="M108.513283,0.000667563305 C99.6057035,0.000667563305 90.715224,7.25731345 88.6072525,16.1897657 L82.1,44"/><path fill="none" stroke="currentColor" stroke-width="16" d="M63.5,124 L58.919985,143.675416 C56.8244495,152.576777 62.3446615,159.839641 71.2646775,159.839641"/><path fill="none" stroke="currentColor" stroke-width="16" d="M178.94783,0.000667563305 C170.027814,0.000667563305 161.124899,7.25731345 159.048017,16.1897657 L152.6,44"/><path fill="none" stroke="currentColor" stroke-width="16" d="M133.9,124 L129.354532,143.675416 C127.265215,152.576777 132.797863,159.839641 141.717879,159.839641"/><text x="40" y="108" font-family="Arial, Helvetica, sans-serif" font-size="64" font-weight="bold" fill="currentColor" stroke="none">Union</text></g>',
+    width: 32,
+    height: 32,
+    mono: true
+};
 
 export const DEFAULT_ACCOUNT_ICON_ID = '1';
 
@@ -427,6 +440,9 @@ export const ALL_ACCOUNT_ICONS: Record<string, SystemIconInfo> = {
     },
     '8101': {
         icon: toSvgString(labGoogleWallet)
+    },
+    '8102': {
+        icon: toSvgString(labCcUnionPay)
     },
     '8200': {
         icon: toSvgString(labAmazonPay)
@@ -618,6 +634,9 @@ export const ALL_CATEGORY_ICONS: Record<string, SystemIconInfo> = {
     },
     '271': {
         icon: toSvgString(lasFire)
+    },
+    '272': {
+        icon: toSvgString(lasShower)
     },
     '290': {
         icon: toSvgString(lasFileInvoice)
@@ -1119,6 +1138,9 @@ export const ALL_CATEGORY_ICONS: Record<string, SystemIconInfo> = {
     '6001': {
         icon: toSvgString(labEbay)
     },
+    '6002': {
+        icon: toSvgString(labApple)
+    },
     '6010': {
         icon: toSvgString(labLine)
     },
@@ -1127,6 +1149,9 @@ export const ALL_CATEGORY_ICONS: Record<string, SystemIconInfo> = {
     },
     '6101': {
         icon: toSvgString(labGooglePlay)
+    },
+    '6102': {
+        icon: toSvgString(labAppStoreIos)
     },
     '6200': {
         icon: toSvgString(labWindows)
@@ -1173,11 +1198,20 @@ export const ALL_CATEGORY_ICONS: Record<string, SystemIconInfo> = {
     '7301': {
         icon: toSvgString(labItunes)
     },
+    '7302': {
+        icon: toSvgString(labItunesNote)
+    },
     '8000': {
         icon: toSvgString(labEvernote)
     },
     '8100': {
         icon: toSvgString(labAdobe)
+    },
+    '8101': {
+        icon: toSvgString(labCcApplePay)
+    },
+    '8102': {
+        icon: toSvgString(labCcUnionPay)
     },
     '9000': {
         icon: toSvgString(labAws)

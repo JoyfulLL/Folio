@@ -952,7 +952,7 @@ function init(): void {
     const promises: Promise<unknown>[] = [
         accountsStore.loadAllAccounts({ force: false }),
         transactionCategoriesStore.loadAllCategories({ force: false }),
-        transactionTagsStore.loadAllTags({ force: false }),
+        transactionTagsStore.ensureTagsLoaded(query['tagIds']),
         transactionTemplatesStore.loadAllNormalTemplates({ force: false })
     ];
 
@@ -1254,7 +1254,8 @@ function recognizeText(text: string): void {
     showCancelableLoading('Recognizing', 'AI can make mistakes. Check important info.');
 
     transactionsStore.recognizeTransactionText({ text }).then(response => {
-        updateTransactionModelFromRecognizedResponse(response);
+        return updateTransactionModelFromRecognizedResponse(response);
+    }).then(() => {
         closeAllDialog();
         recognizing.value = false;
     }).catch(error => {

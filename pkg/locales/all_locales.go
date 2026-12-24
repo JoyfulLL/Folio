@@ -6,12 +6,6 @@ var DefaultLanguage = en
 // AllLanguages represents all the supported language
 // To add new languages, please refer to https://ezbookkeeping.mayswind.net/translating
 var AllLanguages = map[string]*LocaleInfo{
-	"de": {
-		Content: de,
-	},
-	"el": {
-		Content: el,
-	},
 	"en": {
 		Content: en,
 	},
@@ -21,56 +15,8 @@ var AllLanguages = map[string]*LocaleInfo{
 	"fr": {
 		Content: fr,
 	},
-	"hi": {
-		Content: hi,
-	},
-	"it": {
-		Content: it,
-	},
 	"ja": {
 		Content: ja,
-	},
-	"kn": {
-		Content: kn,
-	},
-	"ko": {
-		Content: ko,
-	},
-	"nl": {
-		Content: nl,
-	},
-	"pl": {
-		Content: pl,
-	},	
-	"pt-BR": {
-		Content: ptBR,
-	},
-	"ro": {
-		Content: ro,
-	},
-	"ru": {
-		Content: ru,
-	},
-	"sk": {
-		Content: sk,
-	},
-	"sl": {
-		Content: sl,
-	},
-	"ta": {
-		Content: ta,
-	},
-	"th": {
-		Content: th,
-	},
-	"tr": {
-		Content: tr,
-	},
-	"uk": {
-		Content: uk,
-	},
-	"vi": {
-		Content: vi,
 	},
 	"zh-Hans": {
 		Content: zhHans,

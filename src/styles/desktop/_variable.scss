@@ -26,6 +26,9 @@
     --ebk-radius-lg: 0.75rem;
     --ebk-radius-xl: 1rem;
 
+    /* One radius for interactive controls; circular icon buttons stay round */
+    --ebk-radius-control: 0.75rem;
+
     --ebk-transition-fast: 150ms ease;
     --ebk-transition-base: 200ms cubic-bezier(0.2, 0, 0, 1);
 
@@ -47,6 +50,17 @@
     --ebk-shadow-md: 0 7px 24px rgba(var(--ebk-shadow-color), 0.1);
     --ebk-shadow-lg: 0 16px 44px rgba(var(--ebk-shadow-color), 0.16);
     --ebk-focus-ring: 0 0 0 3px rgba(var(--ebk-primary-color), 0.16);
+
+    /* Liquid-glass controls (desktop only) */
+    --ebk-glass-blur: 10px;
+    --ebk-glass-saturate: 160%;
+    --ebk-glass-tint: 255, 255, 255;
+    --ebk-glass-tint-opacity: 0.38;
+    --ebk-glass-stroke: 54, 47, 42;
+    --ebk-glass-stroke-opacity: 0.1;
+    --ebk-glass-highlight-opacity: 0.55;
+    --ebk-glass-sheen-opacity: 0.35;
+    --ebk-glass-filled-sheen-opacity: 0.14;
 }
 
 .v-theme--dark {
@@ -70,6 +84,15 @@
     /* Dark badge: keep the tinted surface subdued and lift the glyph contrast */
     --ebk-account-icon-badge-bg-opacity: 0.20;
     --ebk-account-icon-badge-fg-mix: 35%;
+
+    /* Dark glass: a faint warm tint, barely-there stroke and a quieter sheen */
+    --ebk-glass-tint: 39, 36, 33;
+    --ebk-glass-tint-opacity: 0.58;
+    --ebk-glass-stroke: 255, 255, 255;
+    --ebk-glass-stroke-opacity: 0.14;
+    --ebk-glass-highlight-opacity: 0.12;
+    --ebk-glass-sheen-opacity: 0.06;
+    --ebk-glass-filled-sheen-opacity: 0.06;
 }
 
 .pin-codes-input {

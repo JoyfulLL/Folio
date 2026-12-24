@@ -1014,7 +1014,8 @@ function recognizeText(text: string): void {
     recognizing.value = true;
 
     transactionsStore.recognizeTransactionText({ text }).then(response => {
-        updateTransactionModelFromRecognizedResponse(response);
+        return updateTransactionModelFromRecognizedResponse(response);
+    }).then(() => {
         recognizing.value = false;
     }).catch(error => {
         recognizing.value = false;

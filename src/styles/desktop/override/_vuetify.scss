@@ -5,7 +5,7 @@
 
 .v-tabs {
     .v-tab {
-        border-radius: var(--ebk-radius-sm);
+        border-radius: var(--ebk-radius-control);
     }
 
     &.v-tabs-pill {
@@ -64,7 +64,7 @@
 .v-expansion-panels .v-expansion-panel {
     overflow: hidden;
     border: 1px solid rgba(var(--ebk-border), 0.085);
-    border-radius: var(--ebk-radius-md) !important;
+    border-radius: var(--ebk-radius-control) !important;
     box-shadow: var(--ebk-shadow-sm);
 }
 
@@ -113,13 +113,13 @@
     > .v-list {
         padding: var(--ebk-space-1);
         border: 1px solid rgba(var(--ebk-border), 0.09);
-        border-radius: var(--ebk-radius-md);
+        border-radius: var(--ebk-radius-control);
         box-shadow: 0 4px 12px 0 rgba(var(--v-shadow-key-umbra-color), var(--v-shadow-lg-opacity)), 0 0 transparent, 0 0 transparent;
     }
 }
 
 .v-list-item {
-    border-radius: var(--ebk-radius-sm);
+    border-radius: var(--ebk-radius-control);
 }
 
 .v-autocomplete__content.v-overlay__content,
@@ -197,6 +197,10 @@
 .v-btn {
     font-size: var(--v-btn-size, 0.875rem);
     text-transform: none;
+
+    &:not(.v-btn--icon) {
+        border-radius: var(--ebk-radius-control);
+    }
 
     &.v-btn--disabled.v-btn--variant-flat.bg-default {
         color: rgba(var(--v-theme-on-surface), 0.45);
@@ -287,6 +291,13 @@ html[dir="rtl"] .v-btn.button-icon-with-direction > .v-btn__append > .v-icon > .
 }
 
 .v-btn-group {
+    border-radius: var(--ebk-radius-control);
+
+    /* Vuetify resets children to 0 and lets first/last inherit the group radius */
+    > .v-btn {
+        border-radius: 0;
+    }
+
     &.v-btn-group--density-compact {
         height: 1.8rem;
     }
@@ -364,7 +375,7 @@ html[dir="rtl"] .v-btn.button-icon-with-direction > .v-btn__append > .v-icon > .
 }
 
 .v-field {
-    border-radius: var(--ebk-radius-md);
+    border-radius: var(--ebk-radius-control);
 }
 
 .v-alert {
@@ -406,7 +417,7 @@ html[dir="rtl"] .v-icon.icon-with-direction > .v-icon__svg {
 }
 
 .v-chip {
-    border-radius: var(--ebk-radius-sm);
+    border-radius: var(--ebk-radius-control);
 
     &.v-chip--size-x-small {
         font-size: 0.75rem;
@@ -443,7 +454,7 @@ html[dir="rtl"] .v-icon.icon-with-direction > .v-icon__svg {
 
 .v-pagination .v-btn {
     --v-btn-size: 0.875rem;
-    border-radius: var(--ebk-radius-sm);
+    border-radius: var(--ebk-radius-control);
 }
 
 .v-tooltip.table-tooltip > .v-overlay__content {

@@ -436,6 +436,35 @@ export const useTransactionTagsStore = defineStore('transactionTags', () => {
         return loadingPromise;
     }
 
+    function ensureTagsLoaded(tagIds?: string | string[]): Promise<TransactionTag[]> {
+        const ids: string[] = [];
+        const rawIds = Array.isArray(tagIds) ? tagIds : (tagIds ? tagIds.split(',') : []);
+
+        for (const rawId of rawIds) {
+            const tagId = rawId ? rawId.trim() : '';
+
+            if (tagId && ids.indexOf(tagId) < 0) {
+                ids.push(tagId);
+            }
+        }
+
+        const reloadMissingTags = (tags: TransactionTag[]): Promise<TransactionTag[]> => {
+            if (!ids.length || ids.every(tagId => !!allTransactionTagsMap.value[tagId])) {
+                return Promise.resolve(tags);
+            }
+
+            return loadAllTags({ force: true }).catch(error => {
+                if (error && error.isUpToDate) {
+                    return allTransactionTags.value;
+                }
+
+                return Promise.reject(error);
+            });
+        };
+
+        return loadAllTags({ force: false }).then(reloadMissingTags);
+    }
+
     function saveTagGroup({ tagGroup }: { tagGroup: TransactionTagGroup }): Promise<TransactionTagGroup> {
         return new Promise((resolve, reject) => {
             let promise: ApiResponsePromise<TransactionTagGroupInfoResponse>;
@@ -840,6 +869,7 @@ export const useTransactionTagsStore = defineStore('transactionTags', () => {
         resetTransactionTags,
         loadAllTagGroups,
         loadAllTags,
+        ensureTagsLoaded,
         saveTagGroup,
         changeTagGroupDisplayOrder,
         updateTagGroupDisplayOrders,
