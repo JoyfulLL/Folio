@@ -26,6 +26,7 @@ export const ALL_APPLICATION_CLOUD_SETTINGS: CategorizedApplicationCloudSettingI
             { settingKey: 'showAccountBalance', settingName: 'Show Account Balance', mobile: true, desktop: true },
             { settingKey: 'accountCategoryOrders', settingName: 'Account Category Order', mobile: true, desktop: true },
             { settingKey: 'chartColors', settingName: 'Chart Color Scheme', mobile: true, desktop: true },
+            { settingKey: 'enableDesktopLiquidGlass', settingName: 'Enable Liquid Glass', mobile: false, desktop: true },
             { settingKey: 'autoUpdateExchangeRatesData', settingName: 'Auto-update Exchange Rates Data', mobile: true, desktop: true }
         ]
     },

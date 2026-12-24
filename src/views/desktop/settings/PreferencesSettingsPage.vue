@@ -21,6 +21,12 @@
                         </div>
 
                         <div class="setting-item">
+                            <span>{{ tt('Enable Liquid Glass') }}</span>
+                            <v-spacer/>
+                            <v-switch class="ms-4" v-model="enableDesktopLiquidGlass"/>
+                        </div>
+
+                        <div class="setting-item">
                             <span>{{ tt('Timezone') }}</span>
                             <v-spacer/>
                             <v-autocomplete
@@ -514,6 +520,7 @@ const {
     timeZone,
     isAutoUpdateExchangeRatesData,
     showAccountBalance,
+    enableDesktopLiquidGlass,
     showAmountInHomePage,
     itemsCountInTransactionListPage,
     timezoneUsedForStatisticsInHomePage,

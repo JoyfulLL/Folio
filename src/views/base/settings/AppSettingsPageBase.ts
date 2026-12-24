@@ -100,6 +100,11 @@ export function useAppSettingPageBase() {
         set: (value) => settingsStore.setShowAccountBalance(value)
     });
 
+    const enableDesktopLiquidGlass = computed<boolean>({
+        get: () => settingsStore.appSettings.enableDesktopLiquidGlass,
+        set: (value) => settingsStore.setEnableDesktopLiquidGlass(value)
+    });
+
     const showAmountInHomePage = computed<boolean>({
         get: () => settingsStore.appSettings.showAmountInHomePage,
         set: (value) => settingsStore.setShowAmountInHomePage(value)
@@ -257,6 +262,7 @@ export function useAppSettingPageBase() {
         isAlwaysRequireConfirmationOfClipboardContentBeforeSubmission,
         isAutoUploadTransactionPictureForAIRecognition,
         showAccountBalance,
+        enableDesktopLiquidGlass,
         showAmountInHomePage,
         itemsCountInTransactionListPage,
         timezoneUsedForStatisticsInHomePage,

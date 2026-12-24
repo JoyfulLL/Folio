@@ -149,9 +149,13 @@ jobs:
           set -euo pipefail
           pkg="folio-${TAG}-linux-${ARCH}.tar.gz"
           test -s "$pkg"
-          # No "grep -q": with pipefail it can SIGPIPE tar and cause a false failure.
-          tar -tzf "$pkg" | grep -x './folio' >/dev/null || { echo "ERROR: backend binary missing"; exit 1; }
-          tar -tzf "$pkg" | grep '^\./public/' >/dev/null || { echo "ERROR: frontend dist missing"; exit 1; }
+          # List once to avoid SIGPIPE on tar with pipefail, then verify every key asset.
+          tar -tzf "$pkg" > package-files.txt
+          grep -qx './folio' package-files.txt || { echo "ERROR: backend binary missing"; exit 1; }
+          for required in './public/index.html' './public/desktop.html' './public/mobile.html' './public/sw.js'; do
+            grep -qx "$required" package-files.txt || { echo "ERROR: $required missing"; exit 1; }
+          done
+          grep -q '^\./public/js/' package-files.txt || { echo "ERROR: frontend js assets missing"; exit 1; }
           echo "OK: $pkg ($(du -h "$pkg" | cut -f1))"
 
       - name: Upload package

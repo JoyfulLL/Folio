@@ -1,0 +1,165 @@
+/**
+ * Desktop liquid-glass treatment for controls (opt-in via "Enable Liquid Glass").
+ *
+ * The glass is a ::before layer, so Vuetify keeps ownership of semantic
+ * backgrounds and text colours: filled buttons stay legible, transparent
+ * variants get a real frosted backdrop. Panels, tables, amounts and charts
+ * deliberately keep their ordinary surfaces.
+ *
+ * All selectors are scoped under .folio-liquid-glass so turning the setting
+ * off removes every glass override without reloading stylesheets.
+ */
+
+@mixin ebk-glass-edge {
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, var(--ebk-glass-highlight-opacity)),
+        inset 0 0 0 1px rgba(var(--ebk-glass-stroke), var(--ebk-glass-stroke-opacity));
+}
+
+@mixin ebk-glass-layer($fill, $sheen: var(--ebk-glass-sheen-opacity)) {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    border-radius: inherit;
+    background:
+        linear-gradient(155deg, rgba(255, 255, 255, $sheen), rgba(255, 255, 255, 0) 46%),
+        $fill;
+    content: '';
+    pointer-events: none;
+    @include ebk-glass-edge;
+}
+
+@mixin ebk-glass-backdrop {
+    -webkit-backdrop-filter: blur(var(--ebk-glass-blur)) saturate(var(--ebk-glass-saturate));
+    backdrop-filter: blur(var(--ebk-glass-blur)) saturate(var(--ebk-glass-saturate));
+}
+
+.folio-liquid-glass {
+    /* Transparent variants get the full frosted material; filled variants only
+       get the sheen and hairline edge so contrast is not diluted. */
+    .v-btn {
+        isolation: isolate;
+
+        &::before {
+            @include ebk-glass-layer(rgba(var(--ebk-glass-tint), 0), var(--ebk-glass-filled-sheen-opacity));
+        }
+
+        > .v-btn__overlay,
+        > .v-btn__underlay {
+            z-index: 1;
+        }
+
+        > .v-btn__content,
+        > .v-btn__prepend,
+        > .v-btn__append,
+        > .v-btn__loader {
+            position: relative;
+            z-index: 2;
+        }
+
+        &:focus-visible {
+            box-shadow: var(--ebk-focus-ring);
+        }
+    }
+
+    .v-btn.v-btn--variant-outlined,
+    .v-btn.v-btn--variant-tonal,
+    .v-btn.v-btn--icon:not(.v-btn--variant-flat):not(.v-btn--variant-elevated),
+    .v-tabs-pill .v-tab:not(.v-tab--selected) {
+        &::before {
+            @include ebk-glass-layer(rgba(var(--ebk-glass-tint), var(--ebk-glass-tint-opacity)));
+            @include ebk-glass-backdrop;
+        }
+
+        &:focus-visible {
+            box-shadow: var(--ebk-focus-ring);
+        }
+    }
+
+    /* A button group is one control: a single clean frosted surface. Vuetify's
+       outlined borders on the children are what leave broken corner arcs and
+       divider lines, so drop them entirely and draw one layer on the group. */
+    .v-btn-group {
+        position: relative;
+        isolation: isolate;
+        border: 0 !important;
+
+        &::before {
+            position: absolute;
+            inset: 0;
+            z-index: 0;
+            border-radius: inherit;
+            background:
+                linear-gradient(155deg, rgba(255, 255, 255, var(--ebk-glass-sheen-opacity)), rgba(255, 255, 255, 0) 46%),
+                rgba(var(--ebk-glass-tint), var(--ebk-glass-tint-opacity));
+            content: '';
+            pointer-events: none;
+            @include ebk-glass-backdrop;
+        }
+
+        > .v-btn {
+            position: relative;
+            z-index: 2;
+            border: 0 !important;
+
+            &::before {
+                background: none !important;
+                box-shadow: none !important;
+                -webkit-backdrop-filter: none !important;
+                backdrop-filter: none !important;
+            }
+        }
+    }
+
+    /* Chips here are mostly small status/tag labels, not controls: give them the
+       glass highlight without a frosted tint that would wash out their colours. */
+    .v-chip {
+        isolation: isolate;
+
+        &::before {
+            @include ebk-glass-layer(rgba(var(--ebk-glass-tint), 0), var(--ebk-glass-filled-sheen-opacity));
+        }
+
+        > .v-chip__overlay,
+        > .v-chip__underlay {
+            z-index: 1;
+        }
+
+        > .v-chip__content,
+        > .v-chip__prepend,
+        > .v-chip__append {
+            position: relative;
+            z-index: 2;
+        }
+
+        &:focus-visible {
+            box-shadow: var(--ebk-focus-ring);
+        }
+    }
+
+    /* Vuetify's focus ring is suppressed globally; the glass edge carries it. */
+    .v-btn:focus-visible::after,
+    .v-chip:focus-visible::after {
+        opacity: 0;
+    }
+
+    @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+        .v-btn.v-btn--variant-outlined::before,
+        .v-btn.v-btn--variant-tonal::before,
+        .v-btn.v-btn--icon:not(.v-btn--variant-flat):not(.v-btn--variant-elevated)::before,
+        .v-tabs-pill .v-tab:not(.v-tab--selected)::before {
+            background: rgba(var(--ebk-glass-tint), 0.92);
+        }
+    }
+
+    @media (prefers-reduced-transparency: reduce) {
+        .v-btn.v-btn--variant-outlined::before,
+        .v-btn.v-btn--variant-tonal::before,
+        .v-btn.v-btn--icon:not(.v-btn--variant-flat):not(.v-btn--variant-elevated)::before,
+        .v-tabs-pill .v-tab:not(.v-tab--selected)::before {
+            -webkit-backdrop-filter: none;
+            backdrop-filter: none;
+            background: rgba(var(--ebk-glass-tint), 0.92);
+        }
+    }
+}

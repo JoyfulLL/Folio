@@ -1,5 +1,5 @@
 <template>
-    <v-app>
+    <v-app :class="{ 'folio-liquid-glass': settingsStore.appSettings.enableDesktopLiquidGlass }">
         <router-view />
     </v-app>
     <v-snackbar class="cursor-pointer" color="notification-background" location="top"
