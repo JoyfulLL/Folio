@@ -2,7 +2,7 @@ import moment from 'moment-timezone';
 import { type unitOfTime } from 'moment/moment';
 import 'moment-timezone/moment-timezone-utils';
 
-import { type JalaaliDate, toJalaali } from 'jalaali-js';
+import { type JalaaliDate, toJalaali, toGregorian, isValidJalaaliDate, jalaaliMonthLength } from 'jalaali-js';
 
 import {
     itemAndIndex
@@ -15,6 +15,7 @@ import {
     type DateTimeUnit,
     type DateTimeSetObject,
     type DateTime,
+    type DateTimePart,
     type DateTimeFormatOptions,
     type TextualYearMonth,
     type TextualMonthDay,
@@ -62,13 +63,16 @@ import {
     isObject,
     isString,
     isNumber,
-    ofObject
+    ofObject,
+    getObjectOwnFieldCount
 } from './common.ts';
 
 import {
     type ChineseYearMonthDayInfo,
     getChineseYearMonthDayInfo
-} from '@/lib/calendar/chinese_calendar.ts';
+} from './calendar/chinese_calendar.ts';
+
+import logger from './logger.ts';
 
 interface DateTimeFormatResult {
     value: number | string;
@@ -77,26 +81,52 @@ interface DateTimeFormatResult {
     hasNumeral?: boolean;
 }
 
+interface ParsedDateTimeValues {
+    year?: number;
+    isShortYear?: boolean;
+    month?: number;
+    day?: number;
+    weekday?: number;
+    hour?: number;
+    has12HourToken?: boolean;
+    minute?: number;
+    second?: number;
+    meridiem?: string;
+    timezoneOffsetMinutes?: number;
+}
+
 type DateTimeTokenFormatFunction = (d: MomentDateTime, options: DateTimeFormatOptions) => DateTimeFormatResult;
 
 function getFixedTimezoneName(utcOffset: number): string {
     return `Fixed/Timezone${utcOffset}`;
 }
 
-(function initFixedTimezone(): void {
-    for (let utcOffset = WESTERNMOST_TIMEZONE_UTC_OFFSET; utcOffset <= EASTERNMOST_TIMEZONE_UTC_OFFSET; utcOffset += 15) {
-        const timezoneName = getFixedTimezoneName(utcOffset);
+function gregorianYearToBuddhistYear(gregorianYear: number): number {
+    return gregorianYear + 543;
+}
 
-        if (moment.tz.zone(timezoneName)) {
-            continue;
-        }
+function buddhistYearToGregorianYear(buddhistYear: number): number {
+    return buddhistYear - 543;
+}
 
+function ensureFixedTimezone(utcOffset: number): string {
+    const timezoneName = getFixedTimezoneName(utcOffset);
+
+    if (!moment.tz.zone(timezoneName)) {
         moment.tz.add(moment.tz.pack({
             name: timezoneName,
             abbrs: [`FIX${utcOffset}`],
             offsets: [-utcOffset],
             untils: [0]
         }));
+    }
+
+    return timezoneName;
+}
+
+(function initFixedTimezone(): void {
+    for (let utcOffset = WESTERNMOST_TIMEZONE_UTC_OFFSET; utcOffset <= EASTERNMOST_TIMEZONE_UTC_OFFSET; utcOffset += 15) {
+        ensureFixedTimezone(utcOffset);
     }
 })();
 
@@ -139,7 +169,7 @@ class MomentDateTime implements DateTime {
 
     public getLocalizedCalendarYear(options: DateTimeFormatOptions): string {
         if (options && options.calendarType === CalendarType.Buddhist) {
-            return (this.instance.year() + 543).toString();
+            return gregorianYearToBuddhistYear(this.instance.year()).toString();
         } else if (options && options.calendarType === CalendarType.Chinese) {
             return this.getChineseDateInfo(options.chineseCalendarLocaleData)?.displayYear ?? '';
         } else if (options && options.calendarType === CalendarType.Persian) {
@@ -360,6 +390,180 @@ class MomentDateTime implements DateTime {
 
     public format(format: string, options: DateTimeFormatOptions): string {
         let result = '';
+
+        this.doFormat(format, options, (token: string, formattedValue: string) => {
+            result += formattedValue;
+        }, (token) => {
+            result += token;
+        });
+
+        return result;
+    }
+
+    public formatToParts(format: string, options: DateTimeFormatOptions, editableTokens?: string): DateTimePart[] {
+        const editableTokenRegex: RegExp | undefined = editableTokens ? new RegExp(`^[${editableTokens}]+$`) : undefined;
+        const result: DateTimePart[] = [];
+
+        this.doFormat(format, options, (token: string, formattedValue: string) => {
+            result.push({
+                token: token,
+                value: formattedValue,
+                editable: editableTokenRegex ? editableTokenRegex.test(token) : false
+            });
+        }, (token) => {
+            result.push({
+                token: token,
+                value: token,
+                editable: false
+            });
+        });
+
+        return result;
+    }
+
+    public static parse(text: string, format: string, options: DateTimeFormatOptions): DateTime | undefined {
+        const values = MomentDateTime.parseTokens(text, format, options);
+
+        if (!values) {
+            return undefined;
+        }
+
+        if ((isDefined(values.month) && !isDefined(values.year))
+            || (isDefined(values.day) && !isDefined(values.month))
+            || (isDefined(values.weekday) && !isDefined(values.day))
+            || (isDefined(values.minute) && !isDefined(values.hour))
+            || (isDefined(values.second) && !isDefined(values.minute))) {
+            logger.warn(`cannot parse date time "${text}" with format "${format}", because missing dependent date time fields`);
+            return undefined;
+        }
+
+        let { year, month, day, hour } = values;
+
+        if (values.has12HourToken && isDefined(hour) && (hour < 1 || hour > 12)) {
+            logger.warn(`cannot parse date time "${text}" with format "${format}", because 12-hour value "${hour}" is out of range`);
+            return undefined;
+        }
+
+        if (values.meridiem && !isDefined(year) && !isDefined(hour)) {
+            logger.warn(`cannot parse date time "${text}" with format "${format}", because meridiem requires an hour`);
+            return undefined;
+        }
+
+        if (values.meridiem && isDefined(hour)) {
+            const pmText = options.numeralSystem.replaceLocalizedDigitsToWesternArabicDigits(options.localeData.meridiem(12, 0, false));
+            const isPM = values.meridiem.toLowerCase() === pmText.toLowerCase();
+
+            if (isPM && hour < 12) {
+                hour += 12;
+            } else if (!isPM && hour === 12) {
+                hour = 0;
+            }
+        }
+
+        if (options.calendarType === CalendarType.Gregorian) {
+            if (values.isShortYear && isDefined(year)) {
+                year += year > 68 ? 1900 : 2000;
+            }
+        } else if (options.calendarType === CalendarType.Buddhist) {
+            if (isDefined(year)) {
+                if (values.isShortYear) {
+                    const currentYear = gregorianYearToBuddhistYear(new Date().getFullYear());
+                    year += Math.floor(currentYear / 100) * 100;
+                }
+
+                year = buddhistYearToGregorianYear(year);
+            }
+        } else if (options.calendarType === CalendarType.Persian) {
+            if (isDefined(year)) {
+                if (values.isShortYear) {
+                    const currentYear = toJalaali(new Date()).jy;
+                    year += Math.floor(currentYear / 100) * 100;
+                }
+
+                month = month ?? 1;
+                day = day ?? 1;
+
+                if (!isValidJalaaliDate(year, month, day)) {
+                    logger.warn(`cannot parse date time "${text}" with format "${format}", because invalid persian date`);
+                    return undefined;
+                }
+
+                const gregorianDate = toGregorian(year, month, day);
+                year = gregorianDate.gy;
+                month = gregorianDate.gm;
+                day = gregorianDate.gd;
+            }
+        } else {
+            logger.warn(`cannot parse date time "${text}" with format "${format}", because unsupported calendar type "${options.calendarType}"`);
+            return undefined;
+        }
+
+        const dateTime = moment({
+            year: year,
+            month: isDefined(month) ? month - 1 : undefined,
+            date: day,
+            hour: hour,
+            minute: values.minute,
+            second: values.second
+        });
+
+        if (!dateTime.isValid()) {
+            logger.warn(`cannot parse date time "${text}" with format "${format}", because date time is invalid`);
+            return undefined;
+        }
+
+        if (isDefined(values.timezoneOffsetMinutes)) {
+            const timezoneName = ensureFixedTimezone(values.timezoneOffsetMinutes);
+
+            if (isDefined(year)) {
+                dateTime.tz(timezoneName).set({
+                    year: year,
+                    month: isDefined(month) ? month - 1 : 0,
+                    date: day ?? 1
+                });
+            } else {
+                const currentDateTime = MomentDateTime.now();
+
+                dateTime.tz(timezoneName).set({
+                    year: currentDateTime.getGregorianCalendarYear(),
+                    month: currentDateTime.getGregorianCalendarMonth() - 1,
+                    date: currentDateTime.getGregorianCalendarDay()
+                });
+            }
+
+            dateTime.set({
+                hour: hour ?? 0,
+                minute: values.minute ?? 0,
+                second: values.second ?? 0,
+                millisecond: 0
+            });
+        }
+
+        if (isDefined(values.weekday) && values.weekday !== dateTime.day()) {
+            logger.warn(`cannot parse date time "${text}" with format "${format}", because weekday does not match the date`);
+            return undefined;
+        }
+
+        return MomentDateTime.of(dateTime);
+    }
+
+    public static of(instance: moment.Moment): DateTime {
+        return new MomentDateTime(instance);
+    }
+
+    public static ofUnixTime(unixTime: number): DateTime {
+        return new MomentDateTime(moment.unix(unixTime));
+    }
+
+    public static ofFullDateTime(year: number, month: number, day: number, hour: number, minute: number, second: number, millisecond: number): DateTime {
+        return new MomentDateTime(moment().set({ year: year, month: month - 1, date: day, hour: hour, minute: minute, second: second, millisecond: millisecond }));
+    }
+
+    public static now(): DateTime {
+        return new MomentDateTime(moment());
+    }
+
+    private doFormat(format: string, options: DateTimeFormatOptions, matchedFunc: (token: string, formattedValue: string) => void, unmatchedFunc: (token: string) => void): void {
         let i = 0;
 
         while (i < format.length) {
@@ -390,7 +594,7 @@ class MomentDateTime implements DateTime {
                         }
                     }
 
-                    result += formattedValue;
+                    matchedFunc(token, formattedValue);
                     i += len;
                     matched = true;
                     break;
@@ -398,28 +602,10 @@ class MomentDateTime implements DateTime {
             }
 
             if (!matched) {
-                result += format[i];
+                unmatchedFunc(format[i] as string);
                 i++;
             }
         }
-
-        return result;
-    }
-
-    public static of(instance: moment.Moment): DateTime {
-        return new MomentDateTime(instance);
-    }
-
-    public static ofUnixTime(unixTime: number): DateTime {
-        return new MomentDateTime(moment.unix(unixTime));
-    }
-
-    public static ofFullDateTime(year: number, month: number, day: number, hour: number, minute: number, second: number, millisecond: number): DateTime {
-        return new MomentDateTime(moment().set({ year: year, month: month - 1, date: day, hour: hour, minute: minute, second: second, millisecond: millisecond }));
-    }
-
-    public static now(): DateTime {
-        return new MomentDateTime(moment());
     }
 
     private getChineseDateInfo(localeData: ChineseCalendarLocaleData): ChineseYearMonthDayInfo | undefined {
@@ -465,10 +651,282 @@ class MomentDateTime implements DateTime {
         const expectedUnxTime = dateTime.instance.clone().set({ millisecond: 999 }).endOf('month').unix();
         return currentUnixTime === expectedUnxTime;
     }
+
+    private static parseTokens(text: string, format: string, options: DateTimeFormatOptions): ParsedDateTimeValues | undefined {
+        const normalizedText = options.numeralSystem.replaceLocalizedDigitsToWesternArabicDigits(text);
+        const values: ParsedDateTimeValues = {};
+        let formatIndex = 0;
+        let textIndex = 0;
+
+        while (formatIndex < format.length) {
+            if (format[formatIndex] === '[') {
+                const nextOpeningIndex = format.indexOf('[', formatIndex + 1);
+                const literalEndIndex = format.lastIndexOf(']', nextOpeningIndex >= 0 ? nextOpeningIndex - 1 : format.length - 1);
+
+                if (literalEndIndex > formatIndex) {
+                    const literalText = format.substring(formatIndex + 1, literalEndIndex + 1).replace(']', '');
+                    const inputText = normalizedText.substring(textIndex, textIndex + literalText.length);
+
+                    if (!literalText || inputText !== literalText) {
+                        return undefined;
+                    }
+
+                    textIndex += literalText.length;
+                    formatIndex = literalEndIndex + 1;
+                    continue;
+                }
+            }
+
+            let matched = false;
+
+            for (let length = 4; length > 0; length--) {
+                const token = format.substring(formatIndex, formatIndex + length);
+
+                if (!isFunction(MomentDateTime.tokenFormatFuncs[token])) {
+                    continue;
+                }
+
+                const tokenText = MomentDateTime.parseTokenText(normalizedText, textIndex, token, options, values);
+
+                if (!isString(tokenText)) {
+                    return undefined;
+                }
+
+                textIndex += tokenText.length;
+                formatIndex += token.length;
+                matched = true;
+                break;
+            }
+
+            if (!matched) {
+                if (normalizedText[textIndex] !== format[formatIndex]) {
+                    return undefined;
+                }
+
+                textIndex++;
+                formatIndex++;
+            }
+        }
+
+        if (textIndex !== normalizedText.length || getObjectOwnFieldCount(values) < 1) {
+            return undefined;
+        }
+
+        return values;
+    }
+
+    private static parseTokenText(text: string, textIndex: number, token: string, options: DateTimeFormatOptions, values: ParsedDateTimeValues): string | undefined {
+        if (token === 'Z') {
+            const timezoneText = MomentDateTime.parseTimezoneText(text, textIndex);
+
+            if (!timezoneText) {
+                return undefined;
+            }
+
+            values.timezoneOffsetMinutes = getUtcOffsetMinutesByUtcOffset(timezoneText);
+
+            if (!isDefined(values.timezoneOffsetMinutes)) {
+                logger.warn(`cannot parse date time text "${text}", because timezone "${timezoneText}" is not a valid utc offset`);
+                return undefined;
+            }
+
+            return timezoneText;
+        }
+
+        let names: string[] = [];
+
+        if (token === 'MMMM') {
+            names = options.calendarType === CalendarType.Persian ? options.persianCalendarLocaleData.monthNames : options.localeData.months();
+        } else if (token === 'MMM') {
+            names = options.calendarType === CalendarType.Persian ? options.persianCalendarLocaleData.monthShortNames : options.localeData.monthsShort();
+        } else if (token === 'dddd') {
+            names = options.localeData.weekdays();
+        } else if (token === 'ddd') {
+            names = options.localeData.weekdaysShort();
+        } else if (token === 'dd') {
+            names = options.localeData.weekdaysMin();
+        } else if (token === 'A') {
+            names = [
+                options.localeData.meridiem(0, 0, false),
+                options.localeData.meridiem(12, 0, false)
+            ];
+        } else {
+            return MomentDateTime.parseNumericToken(text, textIndex, token, values);
+        }
+
+        let matchedText: string | undefined = undefined;
+        let matchedIndex = -1;
+
+        for (const [name, index] of itemAndIndex(names)) {
+            const normalizedName = options.numeralSystem.replaceLocalizedDigitsToWesternArabicDigits(name);
+            const inputText = text.substring(textIndex, textIndex + normalizedName.length);
+
+            if (inputText.toLowerCase() === normalizedName.toLowerCase() && (!matchedText || inputText.length > matchedText.length)) {
+                matchedText = inputText;
+                matchedIndex = index;
+            }
+        }
+
+        if (!matchedText) {
+            logger.warn(`cannot parse date time text "${text}", because cannot match any name for token "${token}" at text index ${textIndex}`);
+            return undefined;
+        }
+
+        if (token === 'MMM' || token === 'MMMM') {
+            values.month = matchedIndex + 1;
+        } else if (token === 'A') {
+            values.meridiem = matchedText;
+        } else {
+            values.weekday = matchedIndex;
+        }
+
+        return matchedText;
+    }
+
+    private static parseNumericToken(text: string, textIndex: number, token: string, values: ParsedDateTimeValues): string | undefined {
+        const maxLength = token === 'YYYY' ? 4 : 2;
+        const startsWithZero = token.length === 1 && text[textIndex] === '0';
+
+        if (startsWithZero && (token === 'M' || token === 'D' || token === 'h')) {
+            logger.warn(`cannot parse date time text "${text}", because token "${token}" does not allow leading zero at text index ${textIndex}`);
+            return undefined;
+        }
+
+        const digits = MomentDateTime.parseDigitText(text, textIndex, token.length, startsWithZero ? 1 : maxLength);
+
+        if (!digits) {
+            logger.warn(`cannot parse date time text "${text}", because cannot parse digits for token "${token}" at text index ${textIndex}`);
+            return undefined;
+        }
+
+        const value = parseInt(digits, 10);
+
+        if (token === 'YYYY' || token === 'YY') {
+            values.year = value;
+            values.isShortYear = token === 'YY';
+        } else if (token === 'M' || token === 'MM') {
+            values.month = value;
+        } else if (token === 'D' || token === 'DD') {
+            values.day = value;
+        } else if (token === 'H' || token === 'HH' || token === 'h' || token === 'hh') {
+            values.hour = value;
+
+            if (token === 'h' || token === 'hh') {
+                values.has12HourToken = true;
+            }
+        } else if (token === 'm' || token === 'mm') {
+            values.minute = value;
+        } else if (token === 's' || token === 'ss') {
+            values.second = value;
+        } else {
+            logger.warn(`cannot parse date time text "${text}", because unknown numeric token "${token}"`);
+            return undefined;
+        }
+
+        return digits;
+    }
+
+    private static parseTimezoneText(text: string, textIndex: number): string | undefined {
+        if (text[textIndex]?.toUpperCase() === 'Z') {
+            return text[textIndex];
+        }
+
+        if (text[textIndex] !== '+' && text[textIndex] !== '-') {
+            logger.warn(`cannot parse date time text "${text}", because timezone at text index ${textIndex} is neither "Z" nor starts with "+" or "-"`);
+            return undefined;
+        }
+
+        const hours = MomentDateTime.parseDigitText(text, textIndex + 1, 2, 2);
+
+        if (!hours) {
+            logger.warn(`cannot parse date time text "${text}", because cannot parse timezone hours at text index ${textIndex + 1}`);
+            return undefined;
+        }
+
+        let minuteIndex = textIndex + 3;
+
+        if (text[minuteIndex] === ':') {
+            minuteIndex++;
+        }
+
+        const minutes = MomentDateTime.parseDigitText(text, minuteIndex, 2, 2);
+
+        if (!minutes) {
+            if (minuteIndex === textIndex + 3) {
+                return text.substring(textIndex, minuteIndex);
+            }
+
+            logger.warn(`cannot parse date time text "${text}", because cannot parse timezone minutes at text index ${minuteIndex}`);
+            return undefined;
+        }
+
+        return text.substring(textIndex, minuteIndex + 2);
+    }
+
+    private static parseDigitText(text: string, textIndex: number, minLength: number, maxLength: number): string | undefined {
+        let endIndex = textIndex;
+
+        while (endIndex < text.length && endIndex - textIndex < maxLength) {
+            if (!NumeralSystem.WesternArabicNumerals.isDigit(text[endIndex] as string)) {
+                break;
+            }
+
+            endIndex++;
+        }
+
+        if (endIndex - textIndex < minLength) {
+            logger.warn(`cannot parse date time text "${text}", because expected at least ${minLength} digit(s) at text index ${textIndex}`);
+            return undefined;
+        }
+
+        return text.substring(textIndex, endIndex);
+    }
 }
 
-export function getAllowedYearRange(): [number, number] {
-    return [2000, moment().year() + 1];
+export function getAllowedGregorianYearRange(): [number, number] {
+    return [2000, moment().year() + 5];
+}
+
+export function isAllowedYear(year: number, calendarType: CalendarType): boolean {
+    const [minYear, maxYear] = getAllowedGregorianYearRange();
+
+    if (calendarType === CalendarType.Gregorian) {
+        return year >= minYear && year <= maxYear;
+    } else if (calendarType === CalendarType.Buddhist) {
+        year = buddhistYearToGregorianYear(year);
+        return year >= minYear && year <= maxYear;
+    } else if (calendarType === CalendarType.Persian) {
+        const minPersianYear = toJalaali(minYear, 1, 1).jy;
+        const maxPersianYear = toJalaali(maxYear, 12, 31).jy;
+        return year >= minPersianYear && year <= maxPersianYear;
+    } else {
+        return false;
+    }
+}
+
+export function isAllowedMonth1Base(dateTime: DateTime, month1base: number, calendarType: CalendarType): boolean {
+    if (calendarType === CalendarType.Gregorian) {
+        return month1base >= 1 && month1base <= 12;
+    } else if (calendarType === CalendarType.Buddhist) {
+        return month1base >= 1 && month1base <= 12;
+    } else if (calendarType === CalendarType.Persian) {
+        return month1base >= 1 && month1base <= 12;
+    } else {
+        return false;
+    }
+}
+
+export function isAllowedDayOfMonth(dateTime: DateTime, dayOfMonth: number, calendarType: CalendarType): boolean {
+    if (calendarType === CalendarType.Gregorian) {
+        return dayOfMonth >= 1 && dayOfMonth <= dateTime.getMaxDayOfGregorianCalendarMonth();
+    } else if (calendarType === CalendarType.Buddhist) {
+        return dayOfMonth >= 1 && dayOfMonth <= dateTime.getMaxDayOfGregorianCalendarMonth();
+    } else if (calendarType === CalendarType.Persian) {
+        const persianDate = toJalaali(dateTime.getGregorianCalendarYear(), dateTime.getGregorianCalendarMonth(), dateTime.getGregorianCalendarDay());
+        return dayOfMonth >= 1 && dayOfMonth <= jalaaliMonthLength(persianDate.jy, persianDate.jm);
+    } else {
+        return false;
+    }
 }
 
 export function isYear0BasedMonthValid(year: number, month0base: number): boolean {
@@ -477,6 +935,14 @@ export function isYear0BasedMonthValid(year: number, month0base: number): boolea
     }
 
     return year > 0 && month0base >= 0 && month0base <= 11;
+}
+
+export function isYear1BasedMonthValid(year: number, month1base: number): boolean {
+    if (!isNumber(year) || !isNumber(month1base)) {
+        return false;
+    }
+
+    return year > 0 && month1base >= 1 && month1base <= 12;
 }
 
 export function getYear0BasedMonthObjectFromUnixTime(unixTime: number): Year0BasedMonth {
@@ -509,6 +975,30 @@ export function getYear0BasedMonthObjectFromString(yearMonth: TextualYearMonth |
     return {
         year: year,
         month0base: month0base
+    };
+}
+
+export function getYear1BasedMonthObjectFromString(yearMonth: TextualYearMonth | ''): Year1BasedMonth | null {
+    if (!isString(yearMonth)) {
+        return null;
+    }
+
+    const items = yearMonth.split('-');
+
+    if (items.length !== 2) {
+        return null;
+    }
+
+    const year = parseInt(items[0] as string);
+    const month1base = parseInt(items[1] as string);
+
+    if (!isYear1BasedMonthValid(year, month1base)) {
+        return null;
+    }
+
+    return {
+        year: year,
+        month1base: month1base
     };
 }
 
@@ -563,6 +1053,50 @@ export function getUtcOffsetByUtcOffsetMinutes(utcOffsetMinutes: number): string
         return `+${finalOffsetHours}:${finalOffsetMinutes}`;
     } else {
         return `-${finalOffsetHours}:${finalOffsetMinutes}`;
+    }
+}
+
+export function getUtcOffsetMinutesByUtcOffset(utcOffset: string): number | undefined {
+    if (utcOffset.toUpperCase() === 'Z') {
+        return 0;
+    }
+
+    if ((utcOffset.length !== 3 && utcOffset.length !== 5 && utcOffset.length !== 6) || (utcOffset[0] !== '+' && utcOffset[0] !== '-')) {
+        return undefined;
+    }
+
+    if (utcOffset.length === 6 && utcOffset[3] !== ':') {
+        return undefined;
+    }
+
+    for (let index = 1; index < utcOffset.length; index++) {
+        if (utcOffset.length === 6 && index === 3) {
+            continue;
+        }
+
+        if (!NumeralSystem.WesternArabicNumerals.isDigit(utcOffset[index] as string)) {
+            return undefined;
+        }
+    }
+
+    const offsetHours = parseInt(utcOffset.substring(1, 3), 10);
+    const offsetMinutes = utcOffset.length === 3 ? 0 : parseInt(utcOffset.substring(utcOffset.length - 2), 10);
+
+    if (offsetHours > 23 || offsetMinutes > 59) {
+        return undefined;
+    }
+
+    const totalOffsetMinutes = offsetHours * 60 + offsetMinutes;
+
+    if ((utcOffset[0] === '+' && totalOffsetMinutes > EASTERNMOST_TIMEZONE_UTC_OFFSET)
+        || (utcOffset[0] === '-' && totalOffsetMinutes > -WESTERNMOST_TIMEZONE_UTC_OFFSET)) {
+        return undefined;
+    }
+
+    if (utcOffset[0] === '-' && totalOffsetMinutes !== 0) {
+        return -totalOffsetMinutes;
+    } else {
+        return totalOffsetMinutes;
     }
 }
 
@@ -659,28 +1193,20 @@ export function parseDateTimeFromUnixTimeWithTimezoneOffset(unixTime: number, ut
     return MomentDateTime.ofUnixTime(unixTime).setTimezoneByUtcOffsetMinutes(utcOffset);
 }
 
-export function parseDateTimeFromKnownDateTimeFormat(dateTime: string, format: KnownDateTimeFormat): DateTime | undefined {
-    const m = moment(dateTime, format.format, true);
-
-    if (!m.isValid()) {
-        return undefined;
-    }
-
-    return MomentDateTime.of(m);
+export function parseDateTimeFromKnownDateTimeFormat(dateTime: string, format: KnownDateTimeFormat, options: DateTimeFormatOptions): DateTime | undefined {
+    return MomentDateTime.parse(dateTime, format.format, options);
 }
 
-export function parseDateTimeFromString(dateTime: string, format: string): DateTime | undefined {
-    const m = moment(dateTime, format, true);
-
-    if (!m.isValid()) {
-        return undefined;
-    }
-
-    return MomentDateTime.of(m);
+export function parseDateTimeFromString(dateTime: string, format: string, options: DateTimeFormatOptions): DateTime | undefined {
+    return MomentDateTime.parse(dateTime, format, options);
 }
 
 export function formatDateTime(dateTime: DateTime, format: string, options: DateTimeFormatOptions): string {
     return dateTime.format(format, options);
+}
+
+export function formatDateTimeToParts(dateTime: DateTime, format: string, options: DateTimeFormatOptions, editableTokens?: string): DateTimePart[] {
+    return dateTime.formatToParts(format, options, editableTokens);
 }
 
 export function formatUnixTime(unixTime: number, format: string, options: DateTimeFormatOptions): string {
@@ -1152,21 +1678,24 @@ export function getAllBillingCyclesStartAndEndUnixTimes(startUnixTime: number, e
     while (unixTime <= endUnixTime) {
         const currentDateTime = parseDateTimeFromUnixTime(unixTime);
         let currentBillingCycleMinDateTime: DateTime;
+        let currentBillingCycleMaxDateTime: DateTime;
 
         if (currentDateTime.getGregorianCalendarDay() > statementDate) {
             const currentMonthMinDateTime = getMonthFirstDateTimeBySpecifiedUnixTime(unixTime);
+            const nextMonthMinDateTime = currentMonthMinDateTime.add(1, 'months');
             currentBillingCycleMinDateTime = currentMonthMinDateTime.add(statementDate, 'days');
+            currentBillingCycleMaxDateTime = nextMonthMinDateTime.add(statementDate, 'days').subtract(1, 'seconds');
         } else {
             const currentMonthMinDateTime = getMonthFirstDateTimeBySpecifiedUnixTime(unixTime);
             const previousMonthMinDateTime = currentMonthMinDateTime.add(-1, 'months');
             currentBillingCycleMinDateTime = previousMonthMinDateTime.add(statementDate, 'days');
+            currentBillingCycleMaxDateTime = currentMonthMinDateTime.add(statementDate, 'days').subtract(1, 'seconds');
         }
 
         if (includeStatementDate) {
             currentBillingCycleMinDateTime = currentBillingCycleMinDateTime.add(1, 'days');
+            currentBillingCycleMaxDateTime = currentBillingCycleMaxDateTime.add(1, 'days');
         }
-
-        const currentBillingCycleMaxDateTime = currentBillingCycleMinDateTime.add(1, 'months').subtract(1, 'seconds');
         const yearMonth: Year0BasedMonth = {
             year: currentBillingCycleMaxDateTime.getGregorianCalendarYear(),
             month0base: currentBillingCycleMaxDateTime.getGregorianCalendarMonth() - 1
@@ -1424,6 +1953,9 @@ export function getDateRangeByDateType(dateType: number | undefined, firstDayOfW
     } else if (dateType === DateRange.RecentFiveYears.type) { // Recent 5 years
         maxTime = getThisYearLastUnixTime();
         minTime = getUnixTimeBeforeUnixTime(getThisYearFirstUnixTime(), 4, 'years');
+    } else if (dateType === DateRange.RecentTenYears.type) { // Recent 10 years
+        maxTime = getThisYearLastUnixTime();
+        minTime = getUnixTimeBeforeUnixTime(getThisYearFirstUnixTime(), 9, 'years');
     } else {
         return null;
     }
@@ -1604,7 +2136,66 @@ export function getFullMonthDateRange(minTime: number, maxTime: number, firstDay
     return dateRange;
 }
 
-export function getCombinedDateAndTimeValues(date: Date, numeralSystem: NumeralSystem, hour: string, minute: string, second: string, meridiemIndicator: string, is24Hour: boolean): Date {
+export function getCombinedDateTimeWithYear(date: Date, numeralSystem: NumeralSystem, calendarType: CalendarType, year: number): Date {
+    const newDateTime = new Date(date.valueOf());
+
+    if (calendarType === CalendarType.Gregorian) {
+        newDateTime.setDate(1);
+        newDateTime.setFullYear(year);
+        newDateTime.setDate(Math.min(date.getDate(), new Date(year, date.getMonth() + 1, 0).getDate()));
+    } if (calendarType === CalendarType.Buddhist) {
+        const gregorianYear = buddhistYearToGregorianYear(year);
+        newDateTime.setDate(1);
+        newDateTime.setFullYear(gregorianYear);
+        newDateTime.setDate(Math.min(date.getDate(), new Date(gregorianYear, date.getMonth() + 1, 0).getDate()));
+    } else if (calendarType === CalendarType.Persian) {
+        const persianDate = toJalaali(date.getFullYear(), date.getMonth() + 1, date.getDate());
+        const day = Math.min(persianDate.jd, jalaaliMonthLength(year, persianDate.jm));
+        const gregorianDate = toGregorian(year, persianDate.jm, day);
+        newDateTime.setFullYear(gregorianDate.gy, gregorianDate.gm - 1, gregorianDate.gd);
+    }
+
+    return newDateTime;
+}
+
+export function getCombinedDateTimeWithMonth(date: Date, numeralSystem: NumeralSystem, calendarType: CalendarType, month1Base: number): Date {
+    const newDateTime = new Date(date.valueOf());
+
+    if (calendarType === CalendarType.Gregorian) {
+        newDateTime.setDate(1);
+        newDateTime.setMonth(month1Base - 1);
+        newDateTime.setDate(Math.min(date.getDate(), new Date(date.getFullYear(), month1Base, 0).getDate()));
+    } else if (calendarType === CalendarType.Buddhist) {
+        newDateTime.setDate(1);
+        newDateTime.setMonth(month1Base - 1);
+        newDateTime.setDate(Math.min(date.getDate(), new Date(date.getFullYear(), month1Base, 0).getDate()));
+    } else if (calendarType === CalendarType.Persian) {
+        const persianDate = toJalaali(date.getFullYear(), date.getMonth() + 1, date.getDate());
+        const day = Math.min(persianDate.jd, jalaaliMonthLength(persianDate.jy, month1Base));
+        const gregorianDate = toGregorian(persianDate.jy, month1Base, day);
+        newDateTime.setFullYear(gregorianDate.gy, gregorianDate.gm - 1, gregorianDate.gd);
+    }
+
+    return newDateTime;
+}
+
+export function getCombinedDateTimeWithDay(date: Date, numeralSystem: NumeralSystem, calendarType: CalendarType, dayOfMonth: number): Date {
+    const newDateTime = new Date(date.valueOf());
+
+    if (calendarType === CalendarType.Gregorian) {
+        newDateTime.setDate(dayOfMonth);
+    } else if (calendarType === CalendarType.Buddhist) {
+        newDateTime.setDate(dayOfMonth);
+    } else if (calendarType === CalendarType.Persian) {
+        const persianDate = toJalaali(date.getFullYear(), date.getMonth() + 1, date.getDate());
+        const gregorianDate = toGregorian(persianDate.jy, persianDate.jm, dayOfMonth);
+        newDateTime.setFullYear(gregorianDate.gy, gregorianDate.gm - 1, gregorianDate.gd);
+    }
+
+    return newDateTime;
+}
+
+export function getCombinedDateWithTimeValues(date: Date, numeralSystem: NumeralSystem, hour: string, minute: string, second: string, meridiemIndicator: string, is24Hour: boolean): Date {
     const newDateTime = new Date(date.valueOf());
     let hours = numeralSystem.parseInt(hour);
     const minutes = numeralSystem.parseInt(minute);

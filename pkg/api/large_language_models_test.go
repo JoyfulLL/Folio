@@ -208,3 +208,35 @@ func TestDetectSupportedImageContentType(t *testing.T) {
 	assert.Equal(t, "image/jpeg", detectSupportedImageContentType([]byte{0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0x00}))
 	assert.Equal(t, "", detectSupportedImageContentType([]byte("not an image")))
 }
+
+func TestFindTransactionTagIdByName(t *testing.T) {
+	assert.Equal(t, int64(0), findTransactionTagIdByName(nil, "自动入账"))
+	assert.Equal(t, int64(0), findTransactionTagIdByName([]*models.TransactionTag{nil}, "自动入账"))
+	assert.Equal(t, int64(0), findTransactionTagIdByName([]*models.TransactionTag{
+		{TagId: 1001, Name: "餐饮"},
+		{TagId: 1002, Name: "自动入账2"},
+	}, "自动入账"))
+	assert.Equal(t, int64(1003), findTransactionTagIdByName([]*models.TransactionTag{
+		{TagId: 1001, Name: "餐饮"},
+		{TagId: 1003, Name: "自动入账"},
+		{TagId: 1004, Name: "自动入账"},
+	}, "自动入账"))
+}
+
+func TestMergeAutoAddTransactionTagId(t *testing.T) {
+	assert.Equal(t, []int64{1001, 1002}, mergeAutoAddTransactionTagId([]int64{1001, 1002}, 0))
+	assert.Equal(t, []int64{1001, 1002}, mergeAutoAddTransactionTagId([]int64{1001, 1002}, -1))
+	assert.Equal(t, []int64{1001, 1002}, mergeAutoAddTransactionTagId([]int64{1001, 1002}, 1002))
+	assert.Equal(t, []int64{1001, 1002, 1003}, mergeAutoAddTransactionTagId([]int64{1001, 1002}, 1003))
+	assert.Equal(t, []int64{1003}, mergeAutoAddTransactionTagId(nil, 1003))
+}
+
+func TestMergeAutoAddTransactionTagIdString(t *testing.T) {
+	autoAddTagId := int64(3860638509551321125)
+	autoAddTagIdString := "3860638509551321125"
+
+	assert.Equal(t, []string{"1001"}, mergeAutoAddTransactionTagIdString([]string{"1001"}, 0))
+	assert.Equal(t, []string{"1001", autoAddTagIdString}, mergeAutoAddTransactionTagIdString([]string{"1001"}, autoAddTagId))
+	assert.Equal(t, []string{"1001", autoAddTagIdString}, mergeAutoAddTransactionTagIdString([]string{"1001", autoAddTagIdString}, autoAddTagId))
+	assert.Equal(t, []string{autoAddTagIdString}, mergeAutoAddTransactionTagIdString(nil, autoAddTagId))
+}

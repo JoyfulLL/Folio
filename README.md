@@ -6,7 +6,7 @@ A lightweight, self-hosted personal finance app. Folio records daily transaction
 
 ## Screenshots
 
-All desktop screenshots come from the same demo account filled with a month of sample transactions across cash, bank accounts, three credit cards and a loan account. The mobile screenshots were taken on an iPhone whose system language is Japanese — every layout is available in all 24 languages.
+All desktop screenshots come from the same demo account filled with a month of sample transactions across cash, bank accounts, three credit cards and a loan account. The mobile screenshots were taken on an iPhone whose system language is Japanese — every layout is available in all 6 languages.
 
 ### Desktop
 
@@ -52,6 +52,7 @@ Folio is an independent custom build forked from [ezBookkeeping](https://github.
 - **LLM text auto-add API** — `POST /api/v1/llm/transactions/recognize_and_add_text.json` sends free-form text to a configured LLM and creates the resulting transaction on a chosen account; `recognize_text.json` returns the parsed result without saving anything. Optional explicit amount, type, category and comment either override or act as fallback for the model's output.
 - **Lark / Feishu receipt bot** — a self-built Feishu/Lark app connects through the SDK's long connection (no public HTTPS callback needed). Send a payment screenshot to the bot in a private chat and it recognises the receipt with the image LLM and adds the transaction, then replies with the result. An optional `open_id` whitelist restricts who may use it.
 - **Ready-made iOS Shortcuts** — [`shortcuts/Folio-Text.shortcut`](shortcuts/Folio-Text.shortcut) (shared text or clipboard) and [`shortcuts/Folio-Screenshot-OCR.shortcut`](shortcuts/Folio-Screenshot-OCR.shortcut) (takes a screenshot, runs Apple's on-device OCR, confirms the text, then submits only text to save tokens). Both ship with placeholder credentials that you replace after importing; see [iOS Shortcuts](#4-ios-shortcuts) below.
+- **Auto-added tag** — transactions created by the LLM text/image endpoints and the Feishu bot are tagged **自动入账** (auto-added); the tag is created automatically on first use (ungrouped, at the end of the list) and reused afterwards. In-app AI recognition previews prefill the same tag so manually confirmed AI-filled transactions carry it too.
 - **Configurable LLM providers** — `openai`, `openai_compatible`, `openai_responses_compatible`, `anthropic`, `anthropic_compatible`, `openrouter`, `ollama`, `lm_studio` and `google_ai`, configured separately for text recognition, image recognition and the Insights Explorer coding assistant. AI routes are registered only when both the section's `llm_provider` and the matching `[ai]` switch are enabled; see [Configure an LLM](#2-configure-an-llm-google-gemini--google-ai-studio).
 
 ### Interface
@@ -296,7 +297,7 @@ The updater only replaces the binary, `public/`, `templates/` and `LICENSE`; `co
 - **Desktop + mobile UI** — PWA install, dark mode, customisable overview layouts
 - **Bookkeeping** — two-level accounts and categories, picture attachments, maps, scheduled transactions, advanced filters
 - **Import & export** — CSV, Excel, OFX, QFX, QIF, IIF, Camt.052/053, MT940, GnuCash, Firefly III, Beancount and more; custom column mapping, rules and scripts
-- **Localisation** — 24 languages, multi-currency, multiple exchange-rate sources, multi-timezone, custom date/number formats
+- **Localisation** — 6 languages, multi-currency, multiple exchange-rate sources, multi-timezone, custom date/number formats
 - **Security** — 2FA, OIDC external authentication, login rate limiting, app lock (PIN / WebAuthn)
 - **Automation** — daily reports, credit-card statement and repayment reminders, Feishu / SMTP notifications, LLM recognition, MCP and API tools
 

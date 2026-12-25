@@ -49,6 +49,13 @@ export interface DateTime {
     toGregorianCalendarYearMonthDay(): YearMonthDay;
     toGregorianCalendarYear0BasedMonth(): Year0BasedMonth;
     format(format: string, options: DateTimeFormatOptions): string;
+    formatToParts(format: string, options: DateTimeFormatOptions, editableTokens?: string): DateTimePart[];
+}
+
+export interface DateTimePart {
+    readonly token: string;
+    readonly value: string;
+    readonly editable: boolean;
 }
 
 export interface DateTimeFormatOptions {
@@ -733,6 +740,7 @@ export class DateRange implements TypeAndName {
     public static readonly RecentTwoYears = new DateRange(104, 'Recent 2 years', false, false, false, DateRangeScene.TrendAnalysis, DateRangeScene.AssetTrends, DateRangeScene.InsightsExplorer);
     public static readonly RecentThreeYears = new DateRange(105, 'Recent 3 years', false, false, false, DateRangeScene.TrendAnalysis, DateRangeScene.AssetTrends, DateRangeScene.InsightsExplorer);
     public static readonly RecentFiveYears = new DateRange(106, 'Recent 5 years', false, false, false, DateRangeScene.TrendAnalysis, DateRangeScene.AssetTrends, DateRangeScene.InsightsExplorer);
+    public static readonly RecentTenYears = new DateRange(107, 'Recent 10 years', false, false, false, DateRangeScene.TrendAnalysis, DateRangeScene.AssetTrends, DateRangeScene.InsightsExplorer);
 
     // Custom date range
     public static readonly Custom = new DateRange(255, 'Custom Date', false, false, true, DateRangeScene.Normal, DateRangeScene.TrendAnalysis, DateRangeScene.AssetTrends, DateRangeScene.InsightsExplorer);

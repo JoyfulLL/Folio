@@ -44,6 +44,7 @@ export interface ApplicationSettings extends BaseApplicationSetting {
     showAccountBalance: boolean;
     accountCategoryOrders: string;
     chartColors: string;
+    enableDesktopLiquidGlass: boolean;
     swipeBack: boolean;
     animate: boolean;
     // Application Lock
@@ -148,6 +149,7 @@ export const ALL_ALLOWED_CLOUD_SYNC_APP_SETTING_KEY_TYPES: Record<string, UserAp
     'accountCategoryOrders': UserApplicationCloudSettingType.String,
     'autoUpdateExchangeRatesData': UserApplicationCloudSettingType.Boolean,
     'chartColors': UserApplicationCloudSettingType.String,
+    'enableDesktopLiquidGlass': UserApplicationCloudSettingType.Boolean,
     // Navigation Bar
     'showAddTransactionButtonInDesktopNavbar': UserApplicationCloudSettingType.Boolean,
     'showInsightsExplorerButtonInDesktopNavbar': UserApplicationCloudSettingType.Boolean,
@@ -222,6 +224,7 @@ export const DEFAULT_APPLICATION_SETTINGS: ApplicationSettings = {
     showAccountBalance: true,
     accountCategoryOrders: '',
     chartColors: '',
+    enableDesktopLiquidGlass: false,
     swipeBack: true,
     animate: true,
     // Application Lock

@@ -15,7 +15,7 @@ import { useI18n } from '@/locales/helpers.ts';
 import { useUserStore } from '@/stores/user.ts';
 
 import type { BigDecimal } from '@/core/numeral.ts';
-import { type WeekDayValue, KnownDateTimeFormat } from '@/core/datetime.ts';
+import { type WeekDayValue } from '@/core/datetime.ts';
 import { ThemeType } from '@/core/theme.ts';
 import {
     ChartValueType,
@@ -35,7 +35,6 @@ import {
     BIG_DECIMAL_POSITIVE_INFINITY,
     isBigDecimal
 } from '@/lib/numeral.ts';
-import { parseDateTimeFromKnownDateTimeFormat } from '@/lib/datetime.ts';
 
 interface HeatMapData {
     allOriginalDataMap: Record<string, BigDecimal>;
@@ -73,6 +72,7 @@ const {
     getAllShortMonthNames,
     getAllMinWeekdayNames,
     formatDateTimeToLongDate,
+    parseDateTimeFromDefaultDate,
     getCalendarDisplayLongYearFromDateTime,
     formatChartValueToLocalizedNumerals
 } = useI18n();
@@ -123,7 +123,7 @@ const heatMapData = computed<HeatMapData>(() => {
 
     for (const item of props.items) {
         const id = getItemName(item.id);
-        const dateTime = parseDateTimeFromKnownDateTimeFormat(id, KnownDateTimeFormat.DefaultDate);
+        const dateTime = parseDateTimeFromDefaultDate(id);
 
         if (dateTime && isBigDecimal(item.value) && !item.hidden) {
             if (item.value.greaterThan(maxValue)) {
@@ -182,7 +182,7 @@ const chartOptions = computed<object>(() => {
                 }
 
                 const dataItem = params.data as [string, number];
-                const dateTime = dataItem && dataItem[0] ? parseDateTimeFromKnownDateTimeFormat(dataItem[0], KnownDateTimeFormat.DefaultDate) : '';
+                const dateTime = dataItem && dataItem[0] ? parseDateTimeFromDefaultDate(dataItem[0]) : '';
                 const name = props.valueTypeName;
                 const value: BigDecimal | undefined = dataItem && dataItem[0] ? heatMapData.value.allOriginalDataMap[dataItem[0]] : undefined;
                 const displayValue: string = value ? formatChartValueToLocalizedNumerals(value, props.valueType, props.defaultCurrency) : '';
@@ -280,7 +280,7 @@ function clickItem(e: ECElementEvent): void {
     }
 
     const date = dataItem[0];
-    const dateTime = parseDateTimeFromKnownDateTimeFormat(date, KnownDateTimeFormat.DefaultDate);
+    const dateTime = parseDateTimeFromDefaultDate(date);
     const displayDate = dateTime ? formatDateTimeToLongDate(dateTime) : '';
     const value: BigDecimal = dataItem && dataItem[0] ? (heatMapData.value.allOriginalDataMap[dataItem[0]] ?? BIG_DECIMAL_ZERO) : BIG_DECIMAL_ZERO;
     emit('click', date, displayDate, value);

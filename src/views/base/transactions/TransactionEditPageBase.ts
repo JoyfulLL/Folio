@@ -453,7 +453,7 @@ export function useTransactionEditPageBase(type: TransactionEditPageType, initMo
         );
     }
 
-    function updateTransactionModelFromRecognizedResponse(response: RecognizedTransactionResponse): void {
+    function updateTransactionModelFromRecognizedResponse(response: RecognizedTransactionResponse): Promise<void> {
         const options: SetTransactionOptions = {
             type: response.type,
             time: response.time,
@@ -466,7 +466,10 @@ export function useTransactionEditPageBase(type: TransactionEditPageType, initMo
             comment: response.comment
         };
 
-        setTransactionModel(null, options, true);
+        // The backend may have created the auto-add tag just now; load it before applying tag ids
+        return transactionTagsStore.ensureTagsLoaded(response.tagIds).catch(() => undefined).then(() => {
+            setTransactionModel(null, options, true);
+        });
     }
 
     function updateTransactionModelByAfterSaveAction(afterSaveAction: AfterSaveAction, initOptions?: SetTransactionOptions): void {

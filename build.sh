@@ -190,6 +190,12 @@ build_backend() {
     echo "Building backend binary file ($RELEASE_TYPE)..."
 
     CGO_ENABLED=1 go build -a -v -trimpath -ldflags "-w -s $ld_static_link_flags $backend_build_extra_arguments" -o folio folio.go
+
+    if [ "$?" != "0" ]; then
+        echo_red "Error: Failed to build backend binary file"
+        exit 1
+    fi
+
     chmod +x folio
 }
 
@@ -225,6 +231,18 @@ build_frontend() {
     else
         VERSION="$VERSION" npm run build
     fi
+
+    if [ "$?" != "0" ]; then
+        echo_red "Error: Failed to build frontend files"
+        exit 1
+    fi
+
+    for required_file in index.html desktop.html mobile.html sw.js; do
+        if [ ! -f "dist/$required_file" ]; then
+            echo_red "Error: Frontend build output missing: dist/$required_file"
+            exit 1
+        fi
+    done
 }
 
 build_package() {

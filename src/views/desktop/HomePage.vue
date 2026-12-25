@@ -124,6 +124,10 @@ function reload(force: boolean): void {
         }));
     }
 
+    if (requirements[OverviewWidgetDataRequirement.CurrentMonthScheduledTransactions]) {
+        promises.push(overviewStore.loadCurrentMonthScheduledTransactions());
+    }
+
     Promise.all(promises).then(() => {
         loadingOverview.value = false;
 

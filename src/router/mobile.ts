@@ -61,6 +61,7 @@ const TagListPage = () => import('@/views/mobile/tags/ListPage.vue').then(m => m
 const TagGroupListPage = () => import('@/views/mobile/tags/GroupListPage.vue').then(m => m.default);
 
 const TemplateListPage = () => import('@/views/mobile/templates/ListPage.vue').then(m => m.default);
+const ScheduledTransactionListPage = () => import('@/views/mobile/schedules/ListPage.vue').then(m => m.default);
 
 type PageLoader = () => Promise<unknown>;
 
@@ -376,7 +377,7 @@ const routes: Router.RouteParameters[] = [
     },
     {
         path: '/schedule/list',
-        async: asyncResolve(TemplateListPage),
+        async: asyncResolve(ScheduledTransactionListPage),
         beforeEnter: [checkLogin]
     },
     {

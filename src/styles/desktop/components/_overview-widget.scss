@@ -193,7 +193,13 @@
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 0;
-        flex: 1 0 auto;
+        flex: 1 1 auto;
+        min-width: 0;
+        width: 100%;
+
+        > * {
+            min-width: 0;
+        }
     }
 
     .asset-summary-widget__metric {
@@ -202,10 +208,19 @@
         gap: 16px;
         padding: 16px 8px;
         min-width: 0;
+        position: relative;
 
         + .asset-summary-widget__metric {
-            border-inline-start: 1px solid rgba(var(--ebk-border), 0.09);
             padding-left: 20px;
+
+            &::before {
+                content: '';
+                position: absolute;
+                inset-block: 16px;
+                inset-inline-start: 0;
+                width: 1px;
+                background-color: rgba(var(--ebk-border), 0.09);
+            }
         }
     }
 
@@ -232,13 +247,53 @@
         .asset-summary-widget__metric {
             flex-direction: row;
             align-items: center;
-            padding: 8px 0;
+            gap: 12px;
+            padding: 6px 0;
 
             + .asset-summary-widget__metric {
-                border-inline-start: 0;
-                border-block-start: 1px solid rgba(var(--ebk-border), 0.07);
                 padding-left: 0;
+
+                &::before {
+                    inset-block-start: 0;
+                    inset-block-end: auto;
+                    width: 100%;
+                    height: 1px;
+                    background-color: rgba(var(--ebk-border), 0.07);
+                }
             }
+        }
+
+        > .overview-widget__body > .overview-widget__caption {
+            display: none;
+        }
+    }
+
+    @container overview-widget (max-width: 720px) {
+        .asset-summary-widget__metrics {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .asset-summary-widget__metric {
+            flex-direction: row;
+            align-items: center;
+            gap: 12px;
+            padding: 6px 0;
+
+            + .asset-summary-widget__metric {
+                padding-left: 0;
+
+                &::before {
+                    inset-block-start: 0;
+                    inset-block-end: auto;
+                    width: 100%;
+                    height: 1px;
+                    background-color: rgba(var(--ebk-border), 0.07);
+                }
+            }
+        }
+
+        > .overview-widget__body > .overview-widget__caption {
+            display: none;
         }
     }
 }

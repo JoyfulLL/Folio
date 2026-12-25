@@ -187,6 +187,12 @@ export const useSettingsStore = defineStore('settings', () => {
         updateUserApplicationCloudSettingValue('chartColors', value);
     }
 
+    function setEnableDesktopLiquidGlass(value: boolean): void {
+        updateApplicationSettingsValue('enableDesktopLiquidGlass', value);
+        appSettings.value.enableDesktopLiquidGlass = value;
+        updateUserApplicationCloudSettingValue('enableDesktopLiquidGlass', value);
+    }
+
     function setEnableSwipeBack(value: boolean): void {
         updateApplicationSettingsValue('swipeBack', value);
         appSettings.value.swipeBack = value;
@@ -649,6 +655,7 @@ export const useSettingsStore = defineStore('settings', () => {
         setShowAccountBalance,
         setAccountCategoryOrders,
         setChartColors,
+        setEnableDesktopLiquidGlass,
         setEnableSwipeBack,
         setEnableAnimate,
         // -- Application Lock
