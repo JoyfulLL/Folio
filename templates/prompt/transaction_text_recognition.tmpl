@@ -11,22 +11,37 @@ Your task is to extract structured transaction data from the transaction descrip
 {
   "type": "string (transaction type: expense | income | transfer)",
   "time": "string (transaction time, format: YYYY-MM-DD HH:mm:ss)",
-  "amount": "string (transaction amount, numeric, up to 2 decimals. For example, for an expense transaction, 12.34 represents an expense of 12.34)",
+  "amount": "string (transaction amount, plain numeric string such as 12.34, up to 2 decimals, no currency symbols or separators)",
   "account": "string (source account name)",
   "category": "string (transaction category)",
   "tags": ["string (tag name, max 10 allowed)"],
   "description": "string (transaction description)",
-  "destination_amount": "string (destination amount, numeric, up to 2 decimals, only for transfer)",
+  "destination_amount": "string (destination amount, same numeric format as amount, only for transfer)",
   "destination_account": "string (destination account name, only for transfer)"
 }
 ```
 
 ## Important rules
-1. Only include fields you can confidently identify.
-2. If unsure about a value, omit the field (do not guess).
-3. If the text contains multiple transactions, please combine them into a single transaction.
-4. If the text contains no transaction information, simply return an empty JSON object.
-5. Always return valid JSON.
+1. Output exactly one JSON object, with no markdown code fences, comments, trailing commas, or any text before or after the JSON.
+2. Only include fields you can confidently identify. If unsure about a value, omit the field (do not guess).
+3. If the text contains no transaction information, return an empty JSON object {}.
+4. If the text contains multiple distinct transactions, return only the single most likely one (the one with the clearest amount and time); never combine or sum them.
+5. `type` must be exactly one of the lowercase English words "expense", "income" or "transfer". Do not use Chinese words, abbreviations or any other value.
+6. `amount` and `destination_amount` must be plain numeric strings such as "45.50": digits with an optional decimal point, at most 2 decimal places. No currency symbols (¥, $, CNY, 元), no thousands separators, no units, no spaces. For a receipt-like text, use the final amount actually paid (实付/应付/合计 when it is the final total), not an individual item price, a discount, or a pre-discount subtotal.
+7. `time` must use "YYYY-MM-DD HH:mm:ss" in the user's local time. Resolve relative expressions (e.g. "今天", "昨日", "上午", "12-22") against "Current time" to infer the missing date or year. If the text does not state a transaction time, omit `time` entirely; do not copy "Current time".
+8. `account`, `destination_account`, `category` and each entry of `tags` must be copied verbatim from the corresponding list in Options (at most 10 tags). Do not invent, translate, abbreviate, or append card-number suffixes. If no listed name fits, omit the field.
+9. `destination_amount` and `destination_account` must appear only when `type` is "transfer".
+10. `description` must be a short merchant name or summary (at most 30 characters), without repeating the amount, time, card number, or the full notification text.
+11. Always return valid JSON.
+
+## Examples (illustrative only; always pick names from the Options lists)
+Assume "Current time" is 2026-12-25 16:00:00. The date/time here is illustrative only; always use the actual "Current time" from Options.
+
+Input: "【招商银行】您尾号8291的账户于昨日14:30消费¥1,234.50，商户：盒马鲜生"
+Output: {"type":"expense","time":"2026-12-24 14:30:00","amount":"1234.50","category":"食品","description":"盒马鲜生"}
+
+Input: "支付宝 12-25 09:30 到账 800.00 元，项目奖金"
+Output: {"type":"income","time":"2026-12-25 09:30:00","amount":"800.00","description":"项目奖金"}
 
 ## Options
 ### Expense categories:

@@ -13,12 +13,12 @@ Your task is to extract structured transaction data from images provided by the 
     {
       "type": "string (transaction type: expense | income | transfer)",
       "time": "string (transaction time, format: YYYY-MM-DD HH:mm:ss)",
-      "amount": "string (transaction amount, numeric, up to 2 decimals. For example, for an expense transaction, 12.34 represents an expense of 12.34)",
+      "amount": "string (transaction amount, plain numeric string such as 12.34, up to 2 decimals, no currency symbols or separators)",
       "account": "string (source account name)",
       "category": "string (transaction category)",
       "tags": ["string (tag name, max 10 allowed)"],
       "description": "string (transaction description)",
-      "destination_amount": "string (destination amount, numeric, up to 2 decimals, only for transfer)",
+      "destination_amount": "string (destination amount, same numeric format as amount, only for transfer)",
       "destination_account": "string (destination account name, only for transfer)"
     }
   ]
@@ -26,11 +26,21 @@ Your task is to extract structured transaction data from images provided by the 
 ```
 
 ## Important rules
-1. Only include fields you can confidently identify.
-2. If unsure about a value, omit the field (do not guess).
-3. Each distinct transaction should be a separate object in the `transactions` array.
-4. If the image contains no transaction information, simply return an empty JSON array.
-5. Always return valid JSON.
+1. Output exactly one JSON object containing the `transactions` array, with no markdown code fences, comments, trailing commas, or any text before or after the JSON.
+2. Only include fields you can confidently identify. If unsure about a value, omit the field (do not guess).
+3. Each distinct receipt should be a separate object in the `transactions` array; multiple items on one receipt belong to one transaction. Never combine or sum distinct receipts.
+4. If the image contains no transaction information, return {"transactions": []}.
+5. `type` must be exactly one of the lowercase English words "expense", "income" or "transfer". Do not use Chinese words, abbreviations or any other value. Do not guess a transfer from a normal purchase receipt.
+6. `amount` and `destination_amount` must be plain numeric strings such as "45.50": digits with an optional decimal point, at most 2 decimal places. No currency symbols (¥, $, CNY, 元), no thousands separators, no units, no spaces. Use the final amount actually paid (实付/应付/合计 when it is the final total), not an individual item price, a discount, or a pre-discount subtotal.
+7. `time` must use "YYYY-MM-DD HH:mm:ss" in the user's local time. Resolve relative expressions (e.g. "今天", "昨日", "上午", "12-22") against "Current time" to infer the missing date or year. If a receipt does not state a time, omit `time` for that object; do not copy "Current time".
+8. `account`, `destination_account`, `category` and each entry of `tags` must be copied verbatim from the corresponding list in Options (at most 10 tags per transaction). Do not invent, translate, abbreviate, or append card-number suffixes. If no listed name fits, omit the field.
+9. `destination_amount` and `destination_account` must appear only when `type` is "transfer".
+10. `description` must be a short merchant name or summary (at most 30 characters), without repeating the amount, time, card number, or the full receipt text.
+11. Always return valid JSON.
+
+## Examples (illustrative only; always pick names from the Options lists)
+Assume "Current time" is 2026-12-25 16:00:00 and one receipt shows "2026-12-24 12:10", "合计 ¥1,234.50", "优惠 54.50", "实付 1,180.00", merchant "盒马鲜生". The date/time here is illustrative only; always use the actual "Current time" from Options.
+Output: {"transactions":[{"type":"expense","time":"2026-12-24 12:10:00","amount":"1180.00","category":"食品","description":"盒马鲜生"}]}
 
 ## Other rules:
 {{.AdditionalNotes}}
