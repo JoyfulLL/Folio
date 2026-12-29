@@ -12,7 +12,7 @@ on:
         required: false
         default: ''
       arch:
-        description: 'Which architecture to build'
+        description: 'Which Linux architecture to build (Windows/macOS/Docker always build)'
         required: true
         default: 'both'
         type: choice
@@ -32,6 +32,7 @@ on:
 
 permissions:
   contents: write
+  packages: write
 
 concurrency:
   group: deploy-package-${{ github.ref }}
@@ -166,10 +167,179 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  build-windows:
+    needs: prepare
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      BUILD_PIPELINE: '1'
+      CHECK_3RD_API: '0'
+      NODE_OPTIONS: '--max-old-space-size=8192'
+      BUILD_DATE: ${{ needs.prepare.outputs.build_date }}
+      BUILD_UNIXTIME: ${{ needs.prepare.outputs.build_unixtime }}
+    steps:
+      - name: Checkout (keep .git for git-rev-sync)
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '26.13.0'
+          cache: npm
+
+      - name: Install MinGW-w64 (gcc) for CGO static linking
+        shell: pwsh
+        run: |
+          $url = "https://github.com/niXman/mingw-builds-binaries/releases/download/15.2.0-rt_v13-rev1/x86_64-15.2.0-release-posix-seh-ucrt-rt_v13-rev1.7z"
+          $archive = "$env:RUNNER_TEMP\mingw.7z"
+          Write-Host "Downloading MinGW-w64 from $url"
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          7z x $archive -oC:\ -y
+          Add-Content -Path $env:GITHUB_PATH -Value "C:\mingw64\bin"
+
+      - name: Build Windows package (backend + frontend, x64)
+        shell: pwsh
+        run: |
+          .\build.ps1 package -Release -NoLint -NoTest -Output "folio-${{ needs.prepare.outputs.tag }}-windows-amd64.zip"
+
+      - name: Verify package contents
+        shell: pwsh
+        run: |
+          $pkg = "folio-${{ needs.prepare.outputs.tag }}-windows-amd64.zip"
+          if (-not (Test-Path $pkg)) { throw "package missing: $pkg" }
+          $entries = tar -tf $pkg
+          if (-not ($entries | Select-String -Quiet 'folio\.exe$')) { throw "folio.exe missing in $pkg" }
+          if (-not ($entries | Select-String -Quiet 'public/index\.html$')) { throw "public/index.html missing in $pkg" }
+          Write-Host "OK: $pkg ($((Get-Item $pkg).Length) bytes)"
+
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-windows-amd64
+          path: folio-*-windows-amd64.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  build-macos:
+    needs: prepare
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      BUILD_PIPELINE: '1'
+      CHECK_3RD_API: '0'
+      NODE_OPTIONS: '--max-old-space-size=8192'
+      BUILD_DATE: ${{ needs.prepare.outputs.build_date }}
+      BUILD_UNIXTIME: ${{ needs.prepare.outputs.build_unixtime }}
+      VERSION: ${{ needs.prepare.outputs.tag }}
+    steps:
+      - name: Checkout (keep .git for git-rev-sync)
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '26.13.0'
+          cache: npm
+
+      - name: Build macOS package (backend + frontend, arm64)
+        run: |
+          set -euo pipefail
+          chmod +x build.sh
+          ./build.sh package --release --no-lint --no-test -o "folio-${VERSION}-macos-arm64.tar.gz"
+
+      - name: Verify package contents
+        run: |
+          set -euo pipefail
+          pkg="folio-${VERSION}-macos-arm64.tar.gz"
+          test -s "$pkg"
+          tar -tzf "$pkg" > package-files.txt
+          grep -qx './folio' package-files.txt || { echo "ERROR: backend binary missing"; exit 1; }
+          grep -qx './public/index.html' package-files.txt || { echo "ERROR: public/index.html missing"; exit 1; }
+          echo "OK: $pkg ($(du -h "$pkg" | cut -f1))"
+
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-macos-arm64
+          path: folio-*-macos-arm64.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+
+  build-docker:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Compute image name (GHCR requires lowercase)
+        id: img
+        run: echo "name=ghcr.io/$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')/folio" >> "$GITHUB_OUTPUT"
+
+      - name: Compute Docker tags
+        id: tags
+        run: |
+          image="${{ steps.img.outputs.name }}"
+          tag="${{ needs.prepare.outputs.tag }}"
+          if [[ "$tag" == snapshot-* ]]; then
+            echo "tags=${image}:${tag}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tags=${image}:${tag},${image}:latest" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push multi-arch image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          build-args: |
+            RELEASE_BUILD=1
+            BUILD_PIPELINE=1
+            BUILD_UNIXTIME=${{ needs.prepare.outputs.build_unixtime }}
+            BUILD_DATE=${{ needs.prepare.outputs.build_date }}
+            CHECK_3RD_API=0
+            BUILD_NODE_OPTIONS=--max-old-space-size=8192
+            SKIP_TESTS=${{ inputs.skip_tests }}
+
   publish:
     needs:
       - prepare
       - build
+      - build-windows
+      - build-macos
+      - build-docker
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -187,8 +357,12 @@ jobs:
         run: |
           set -euo pipefail
           ls -lh release-files
-          count="$(find release-files -maxdepth 1 -name '*.tar.gz' | wc -l)"
-          [ "$count" -ge 1 ] || { echo "ERROR: no packages downloaded"; exit 1; }
+          # Windows/macOS are always built.
+          for f in "folio-${TAG}-windows-amd64.zip" "folio-${TAG}-macos-arm64.tar.gz"; do
+            [ -f "release-files/$f" ] || { echo "ERROR: missing $f"; exit 1; }
+          done
+          # Linux arch is selectable (amd64/arm64/both) on workflow_dispatch.
+          ls release-files/folio-${TAG}-linux-*.tar.gz >/dev/null 2>&1 || { echo "ERROR: no linux package"; exit 1; }
 
       - name: Publish / update GitHub Release
         run: |
@@ -197,7 +371,9 @@ jobs:
           Custom Folio build \`$VERSION\`.
 
           - Commit: \`$GITHUB_SHA\`
-          - Assets: one tar.gz per architecture, named \`folio-$TAG-linux-<arch>.tar.gz\`
+          - Assets: linux amd64/arm64 tar.gz, windows-amd64 zip, macos-arm64 tar.gz
+          - Docker: \`ghcr.io/joyfulll/folio:$TAG\` (multi-arch amd64/arm64; \`latest\`
+            also points here for release tags)
           - Deploy with \`folio-update.sh $TAG\`; it updates /opt/folio in place and keeps
             \`/opt/folio/conf/folio.ini\`, data/, storage/, log/ and nginx paths untouched.
           - The \`conf/\` inside the archive is only the template. Never use it in production.
@@ -207,9 +383,9 @@ jobs:
             extra+=(--prerelease)
           fi
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" release-files/*.tar.gz --repo "$GITHUB_REPOSITORY" --clobber
+            gh release upload "$TAG" release-files/* --repo "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "$TAG" release-files/*.tar.gz --repo "$GITHUB_REPOSITORY" \
+            gh release create "$TAG" release-files/* --repo "$GITHUB_REPOSITORY" \
               --title "$TAG" --notes-file notes.md --target "$GITHUB_SHA" "${extra[@]}"
           fi
           echo "Release: https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
