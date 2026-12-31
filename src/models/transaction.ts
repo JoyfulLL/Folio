@@ -30,6 +30,13 @@ export class Transaction implements TransactionInfoResponse {
     public tagIds: string[];
     public comment: string;
     public editable: boolean;
+    // only for a new or modified refund transaction, it is the expense transaction id which this transaction refunds
+    public originalTransactionId: string = '';
+    // only for displaying a refund transaction in detail
+    public originalTransaction?: Transaction;
+    // only for displaying an expense transaction which has refund transactions
+    public refundedAmount: number = 0;
+    public refunds?: Transaction[];
 
     private _pictures?: TransactionPicture[];
     private _geoLocation?: TransactionGeoLocation;
@@ -245,7 +252,8 @@ export class Transaction implements TransactionInfoResponse {
             pictureIds: this.getPictureIds(),
             comment: this.comment,
             geoLocation: this.getNormalizedGeoLocation(),
-            clientSessionId: clientSessionId
+            clientSessionId: clientSessionId,
+            originalTransactionId: this.type === TransactionType.Income && this.originalTransactionId ? this.originalTransactionId : '0'
         };
     }
 
@@ -270,7 +278,8 @@ export class Transaction implements TransactionInfoResponse {
             tagIds: this.tagIds,
             pictureIds: this.getPictureIds(),
             comment: this.comment,
-            geoLocation: this.getNormalizedGeoLocation()
+            geoLocation: this.getNormalizedGeoLocation(),
+            originalTransactionId: this.type === TransactionType.Income && this.originalTransactionId ? this.originalTransactionId : '0'
         };
     }
 
@@ -362,6 +371,22 @@ export class Transaction implements TransactionInfoResponse {
 
         if (transactionResponse.geoLocation) {
             transaction.setLatitudeAndLongitude(transactionResponse.geoLocation.latitude, transactionResponse.geoLocation.longitude);
+        }
+
+        if (transactionResponse.originalTransactionId) {
+            transaction.originalTransactionId = transactionResponse.originalTransactionId;
+        }
+
+        if (transactionResponse.originalTransaction) {
+            transaction.originalTransaction = Transaction.of(transactionResponse.originalTransaction);
+        }
+
+        if (transactionResponse.refundedAmount && transactionResponse.refundedAmount > 0) {
+            transaction.refundedAmount = transactionResponse.refundedAmount;
+        }
+
+        if (transactionResponse.refunds && transactionResponse.refunds.length) {
+            transaction.refunds = Transaction.ofMulti(transactionResponse.refunds);
         }
 
         return transaction;
@@ -545,6 +570,8 @@ export interface TransactionCreateRequest {
     readonly comment: string;
     readonly geoLocation?: TransactionGeoLocationRequest;
     readonly clientSessionId: string;
+    // expense transaction id which this new transaction refunds, empty if this is not a refund transaction
+    readonly originalTransactionId: string;
 }
 
 export interface TransactionModifyRequest {
@@ -562,6 +589,7 @@ export interface TransactionModifyRequest {
     readonly pictureIds: string[];
     readonly comment: string;
     readonly geoLocation?: TransactionGeoLocationRequest;
+    readonly originalTransactionId: string;
 }
 
 export interface TransactionBatchUpdateCategoryRequest {
@@ -684,6 +712,14 @@ export interface TransactionInfoResponse {
     readonly comment: string;
     readonly geoLocation?: TransactionGeoLocationResponse;
     readonly editable: boolean;
+    // only for a refund transaction, the expense transaction id which this transaction refunds
+    readonly originalTransactionId?: string;
+    // only in transaction detail of a refund transaction
+    readonly originalTransaction?: TransactionInfoResponse;
+    // total refunded amount of an expense transaction
+    readonly refundedAmount?: number;
+    // only in transaction detail of an expense transaction
+    readonly refunds?: TransactionInfoResponse[];
 }
 
 export interface TransactionStatisticRequest {

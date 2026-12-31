@@ -50,7 +50,7 @@ func initializeSystem(c *core.CliContext) (*settings.Config, error) {
 		}
 	}
 
-	config, err := settings.LoadConfiguration(configFilePath)
+	config, err := settings.LoadConfigurationWithOverrides(configFilePath, configOverridesFromCli(c))
 
 	if err != nil {
 		if !isDisableBootLog {

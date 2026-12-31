@@ -141,11 +141,13 @@ type Transaction struct {
 	Comment              string            `xorm:"VARCHAR(255) NOT NULL"`
 	GeoLongitude         float64           `xorm:"INDEX(IDX_transaction_uid_deleted_time_longitude_latitude)"`
 	GeoLatitude          float64           `xorm:"INDEX(IDX_transaction_uid_deleted_time_longitude_latitude)"`
-	CreatedIp            string            `xorm:"VARCHAR(39)"`
-	ScheduledCreated     bool
-	CreatedUnixTime      int64
-	UpdatedUnixTime      int64
-	DeletedUnixTime      int64
+	// OriginalTransactionId is the expense transaction id that this refund transaction refunds (0 if this is not a refund transaction)
+	OriginalTransactionId int64  `xorm:"INDEX"`
+	CreatedIp             string `xorm:"VARCHAR(39)"`
+	ScheduledCreated      bool
+	CreatedUnixTime       int64
+	UpdatedUnixTime       int64
+	DeletedUnixTime       int64
 }
 
 // TransactionWithAccountBalance represents a transaction item with account balance
@@ -163,43 +165,45 @@ type TransactionGeoLocationRequest struct {
 
 // TransactionCreateRequest represents all parameters of transaction creation request
 type TransactionCreateRequest struct {
-	Type                 TransactionType                `json:"type" binding:"required"`
-	CategoryId           int64                          `json:"categoryId,string"`
-	Time                 int64                          `json:"time" binding:"required,min=1"`
-	UtcOffset            int16                          `json:"utcOffset" binding:"min=-720,max=840"`
-	SourceAccountId      int64                          `json:"sourceAccountId,string" binding:"required,min=1"`
-	DestinationAccountId int64                          `json:"destinationAccountId,string" binding:"min=0"`
-	SourceAmount         int64                          `json:"sourceAmount" binding:"validTransactionAmount"`
-	DestinationAmount    int64                          `json:"destinationAmount" binding:"validTransactionAmount"`
-	HideAmount           bool                           `json:"hideAmount"`
-	TagIds               []string                       `json:"tagIds"`
-	PictureIds           []string                       `json:"pictureIds"`
-	Comment              string                         `json:"comment" binding:"max=255"`
-	GeoLocation          *TransactionGeoLocationRequest `json:"geoLocation" binding:"omitempty"`
-	ClientSessionId      string                         `json:"clientSessionId"`
+	Type                  TransactionType                `json:"type" binding:"required"`
+	CategoryId            int64                          `json:"categoryId,string"`
+	Time                  int64                          `json:"time" binding:"required,min=1"`
+	UtcOffset             int16                          `json:"utcOffset" binding:"min=-720,max=840"`
+	SourceAccountId       int64                          `json:"sourceAccountId,string" binding:"required,min=1"`
+	DestinationAccountId  int64                          `json:"destinationAccountId,string" binding:"min=0"`
+	SourceAmount          int64                          `json:"sourceAmount" binding:"validTransactionAmount"`
+	DestinationAmount     int64                          `json:"destinationAmount" binding:"validTransactionAmount"`
+	HideAmount            bool                           `json:"hideAmount"`
+	TagIds                []string                       `json:"tagIds"`
+	PictureIds            []string                       `json:"pictureIds"`
+	Comment               string                         `json:"comment" binding:"max=255"`
+	GeoLocation           *TransactionGeoLocationRequest `json:"geoLocation" binding:"omitempty"`
+	ClientSessionId       string                         `json:"clientSessionId"`
+	OriginalTransactionId int64                          `json:"originalTransactionId,string"`
 }
 
 // TransactionModifyRequest represents all parameters of transaction modification request
 type TransactionModifyRequest struct {
-	Id                   int64                          `json:"id,string" binding:"required,min=1"`
-	Type                 TransactionType                `json:"type" binding:"required"`
-	CategoryId           int64                          `json:"categoryId,string"`
-	Time                 int64                          `json:"time" binding:"required,min=1"`
-	UtcOffset            int16                          `json:"utcOffset" binding:"min=-720,max=840"`
-	SourceAccountId      int64                          `json:"sourceAccountId,string" binding:"required,min=1"`
-	DestinationAccountId int64                          `json:"destinationAccountId,string" binding:"min=0"`
-	SourceAmount         int64                          `json:"sourceAmount" binding:"validTransactionAmount"`
-	DestinationAmount    int64                          `json:"destinationAmount" binding:"validTransactionAmount"`
-	HideAmount           bool                           `json:"hideAmount"`
-	TagIds               []string                       `json:"tagIds"`
-	PictureIds           []string                       `json:"pictureIds"`
-	Comment              string                         `json:"comment" binding:"max=255"`
-	GeoLocation          *TransactionGeoLocationRequest `json:"geoLocation" binding:"omitempty"`
+	Id                    int64                          `json:"id,string" binding:"required,min=1"`
+	Type                  TransactionType                `json:"type" binding:"required"`
+	CategoryId            int64                          `json:"categoryId,string"`
+	Time                  int64                          `json:"time" binding:"required,min=1"`
+	UtcOffset             int16                          `json:"utcOffset" binding:"min=-720,max=840"`
+	SourceAccountId       int64                          `json:"sourceAccountId,string" binding:"required,min=1"`
+	DestinationAccountId  int64                          `json:"destinationAccountId,string" binding:"min=0"`
+	SourceAmount          int64                          `json:"sourceAmount" binding:"validTransactionAmount"`
+	DestinationAmount     int64                          `json:"destinationAmount" binding:"validTransactionAmount"`
+	HideAmount            bool                           `json:"hideAmount"`
+	TagIds                []string                       `json:"tagIds"`
+	PictureIds            []string                       `json:"pictureIds"`
+	Comment               string                         `json:"comment" binding:"max=255"`
+	GeoLocation           *TransactionGeoLocationRequest `json:"geoLocation" binding:"omitempty"`
+	OriginalTransactionId int64                          `json:"originalTransactionId,string"`
 }
 
 // TransactionCreateBatchRequest represents all parameters of transaction creation batch request
 type TransactionCreateBatchRequest struct {
-	Transactions    []*TransactionCreateRequest `json:"transactions"`
+	Transactions []*TransactionCreateRequest `json:"transactions"`
 }
 
 // TransactionImportRequest represents all parameters of transaction import request
@@ -444,6 +448,14 @@ type TransactionInfoResponse struct {
 	Comment              string                                   `json:"comment"`
 	GeoLocation          *TransactionGeoLocationResponse          `json:"geoLocation,omitempty"`
 	Editable             bool                                     `json:"editable"`
+	// OriginalTransactionId is set only on refund transactions, it is the expense transaction id that this transaction refunds
+	OriginalTransactionId string `json:"originalTransactionId,omitempty"`
+	// OriginalTransaction is the original expense of a refund transaction, only available in transaction detail
+	OriginalTransaction *TransactionInfoResponse `json:"originalTransaction,omitempty"`
+	// RefundedAmount is the total amount refunded of an expense transaction
+	RefundedAmount int64 `json:"refundedAmount,omitempty"`
+	// Refunds is the list of refund transactions of an expense transaction, only available in transaction detail
+	Refunds TransactionInfoResponseSlice `json:"refunds,omitempty"`
 }
 
 // TransactionCountResponse represents transaction count response
@@ -676,7 +688,7 @@ func (t *Transaction) ToTransactionInfoResponse(tagIds []int64, editable bool) *
 		geoLocation = nil
 	}
 
-	return &TransactionInfoResponse{
+	transactionResp := &TransactionInfoResponse{
 		Id:                   t.TransactionId,
 		TimeSequenceId:       t.TransactionTime,
 		Type:                 transactionType,
@@ -693,6 +705,17 @@ func (t *Transaction) ToTransactionInfoResponse(tagIds []int64, editable bool) *
 		GeoLocation:          geoLocation,
 		Editable:             editable,
 	}
+
+	if t.OriginalTransactionId > 0 {
+		transactionResp.OriginalTransactionId = utils.Int64ToString(t.OriginalTransactionId)
+	}
+
+	return transactionResp
+}
+
+// IsRefundTransaction returns whether this transaction is a refund of another expense transaction
+func (t *Transaction) IsRefundTransaction() bool {
+	return t.OriginalTransactionId > 0
 }
 
 // GetTransactionAmountsRequestItems returns request items by query parameters

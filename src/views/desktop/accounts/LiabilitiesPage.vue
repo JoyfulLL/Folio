@@ -134,30 +134,32 @@
                                     </div>
 
                                     <div class="mt-4" v-if="account.type === AccountType.MultiSubAccounts.type">
-                                        <v-btn-toggle
-                                            class="liability-account-card__subaccounts"
-                                            variant="outlined"
-                                            color="primary"
-                                            density="compact"
-                                            mandatory="force"
-                                            rounded="xl"
-                                            :disabled="loading"
-                                            v-model="activeSubAccount[account.id]"
-                                        >
-                                            <v-btn :value="''">
-                                                <span>{{ tt('All') }}</span>
-                                            </v-btn>
-                                            <template :key="subAccount.id" v-for="subAccount in account.subAccounts">
-                                                <v-btn :value="subAccount.id" v-if="showHidden || !subAccount.hidden">
-                                                    <ItemIcon size="1.5rem" :icon-type="getAccountIconType(subAccount.iconType)" :icon-id="subAccount.icon"
-                                                              :color="subAccount.color" :hidden-status="subAccount.hidden" />
-                                                    <span class="ms-2">{{ subAccount.name }}</span>
-                                                    <span class="subaccount-alert-dot" v-if="needsRepaymentAttention(subAccount)">
-                                                        <v-tooltip activator="parent" location="bottom">{{ getRepaymentLabel(getRepaymentSummary(subAccount)) }}</v-tooltip>
-                                                    </span>
+                                        <ScrollableChipBar>
+                                            <v-btn-toggle
+                                                class="liability-account-card__subaccounts folio-chip-group"
+                                                variant="outlined"
+                                                color="primary"
+                                                density="compact"
+                                                mandatory="force"
+                                                rounded="xl"
+                                                :disabled="loading"
+                                                v-model="activeSubAccount[account.id]"
+                                            >
+                                                <v-btn :value="''">
+                                                    <span>{{ tt('All') }}</span>
                                                 </v-btn>
-                                            </template>
-                                        </v-btn-toggle>
+                                                <template :key="subAccount.id" v-for="subAccount in account.subAccounts">
+                                                    <v-btn :value="subAccount.id" v-if="showHidden || !subAccount.hidden">
+                                                        <ItemIcon size="1.5rem" :icon-type="getAccountIconType(subAccount.iconType)" :icon-id="subAccount.icon"
+                                                                  :color="subAccount.color" :hidden-status="subAccount.hidden" />
+                                                        <span class="ms-2">{{ subAccount.name }}</span>
+                                                        <span class="subaccount-alert-dot" v-if="needsRepaymentAttention(subAccount)">
+                                                            <v-tooltip activator="parent" location="bottom">{{ getRepaymentLabel(getRepaymentSummary(subAccount)) }}</v-tooltip>
+                                                        </span>
+                                                    </v-btn>
+                                                </template>
+                                            </v-btn-toggle>
+                                        </ScrollableChipBar>
                                     </div>
                                 </template>
 
@@ -202,6 +204,7 @@
 <script setup lang="ts">
 import SnackBar from '@/components/desktop/SnackBar.vue';
 import CreditCardRepaymentBadge from '@/components/desktop/CreditCardRepaymentBadge.vue';
+import ScrollableChipBar from '@/components/desktop/ScrollableChipBar.vue';
 
 import { computed, ref, useTemplateRef } from 'vue';
 
@@ -630,7 +633,7 @@ reload(false);
 
 .liability-accounts-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
     gap: 16px;
     align-items: stretch;
 }
@@ -664,27 +667,30 @@ reload(false);
     min-width: 0;
 }
 
-.liability-account-card__subaccounts {
-    display: flex;
-    width: 100%;
-    min-width: 0;
-    min-height: 34px;
-    overflow-x: auto;
-    white-space: nowrap;
-    scrollbar-width: thin;
-    padding-bottom: 2px;
-}
-
 .liability-account-card__subaccounts.v-btn-toggle {
+    display: inline-flex;
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
     height: auto !important;
-    padding-top: 0;
-    padding-right: 0;
-    padding-left: 0;
+    max-width: none;
+    padding: 0;
     border: none;
+    border-radius: 0;
+    overflow: visible;
 }
 
 .liability-account-card__subaccounts.v-btn-toggle > .v-btn {
     flex: 0 0 auto;
+    border: thin solid rgba(var(--v-border-color), var(--v-border-opacity)) !important;
+    border-radius: 999px !important;
+}
+
+.liability-account-card__subaccounts.v-btn-toggle > .v-btn + .v-btn {
+    margin-inline-start: 6px;
+}
+
+.liability-account-card__subaccounts.v-btn-toggle > .v-btn.v-btn--active {
+    border-color: rgb(var(--v-theme-primary)) !important;
 }
 
 /* Marks a physical card that needs attention even while another tab is selected, so the account

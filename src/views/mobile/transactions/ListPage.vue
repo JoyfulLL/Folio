@@ -266,6 +266,8 @@
                                                         <span v-else-if="transaction.type !== TransactionType.ModifyBalance && !transaction.category">
                                                         {{ getTransactionTypeName(transaction.type, 'Transaction') }}
                                                     </span>
+                                                    <f7-chip class="transaction-refund-badge" :text="tt('Refund')" v-if="transaction.originalTransactionId"></f7-chip>
+                                                    <f7-chip class="transaction-refund-badge" :text="transaction.refundedAmount >= transaction.sourceAmount ? tt('Fully Refunded') : tt('Partially Refunded')" v-else-if="transaction.refundedAmount > 0"></f7-chip>
                                                 </div>
                                             </div>
                                             <div class="item-after">
@@ -1902,6 +1904,13 @@ html[dir="rtl"] .list.transaction-info-list li.transaction-info .transaction-foo
 .list.transaction-info-list li.transaction-info .transaction-category-name {
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+.list.transaction-info-list li.transaction-info .chip.transaction-refund-badge {
+    --f7-chip-font-size: var(--ebk-smaller-font-size);
+    --f7-chip-height: 20px;
+    margin-inline-start: 4px;
+    vertical-align: middle;
 }
 
 .more-popover-menu .transaction-tag-name {

@@ -36,6 +36,7 @@ var WebServer = &cli.Command{
 		{
 			Name:   "run",
 			Usage:  "Run Folio web server",
+			Flags:  configOverrideFlags(),
 			Action: bindAction(startWebServer),
 		},
 	},

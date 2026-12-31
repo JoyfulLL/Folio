@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/mayswind/ezbookkeeping/pkg/core"
+	"github.com/mayswind/ezbookkeeping/pkg/errs"
 	"github.com/mayswind/ezbookkeeping/pkg/models"
 	"github.com/mayswind/ezbookkeeping/pkg/utils"
 )
@@ -1566,4 +1567,116 @@ func TestCreateTransactionByScheduledTransactionTemplate_SkippedDate(t *testing.
 	actualValue, actualTagIds = Transactions.createTransactionByScheduledTransactionTemplate(core.NewNullContext(), template, startTimeInUTC, todayFirstUnixTimeInUTC)
 	assert.Equal(t, expectedValue, actualValue)
 	assert.Equal(t, []int64{}, actualTagIds)
+}
+
+func TestGetTotalRefundedAmount(t *testing.T) {
+	originalTransaction := &models.Transaction{TransactionId: 1, Type: models.TRANSACTION_DB_TYPE_EXPENSE, Amount: 10000}
+
+	assert.Equal(t, int64(0), Transactions.GetTotalRefundedAmount(nil))
+	assert.Equal(t, int64(10000), Transactions.GetTotalRefundedAmount(newRefundTransactions(originalTransaction, 3000, 7000)))
+}
+
+func TestValidateRefundTransaction(t *testing.T) {
+	originalTransaction := &models.Transaction{TransactionId: 1, Type: models.TRANSACTION_DB_TYPE_EXPENSE, Amount: 10000}
+
+	t.Run("full refund is allowed when no other refund exists", func(t *testing.T) {
+		refund := newRefundTransaction(originalTransaction, 10000)
+		assert.Nil(t, Transactions.ValidateRefundTransaction(originalTransaction, "CNY", nil, refund, "CNY"))
+	})
+
+	t.Run("partial refunds up to original amount are allowed", func(t *testing.T) {
+		otherRefunds := newRefundTransactions(originalTransaction, 3000, 2000)
+		refund := newRefundTransaction(originalTransaction, 5000)
+		assert.Nil(t, Transactions.ValidateRefundTransaction(originalTransaction, "CNY", otherRefunds, refund, "CNY"))
+	})
+
+	t.Run("refund amount exceeds the remaining refundable amount", func(t *testing.T) {
+		otherRefunds := newRefundTransactions(originalTransaction, 3000, 2000)
+		refund := newRefundTransaction(originalTransaction, 5001)
+		assert.Equal(t, errs.ErrRefundAmountExceedsRemaining, Transactions.ValidateRefundTransaction(originalTransaction, "CNY", otherRefunds, refund, "CNY"))
+	})
+
+	t.Run("original transaction is not an expense", func(t *testing.T) {
+		incomeTransaction := &models.Transaction{TransactionId: 2, Type: models.TRANSACTION_DB_TYPE_INCOME, Amount: 10000}
+		refund := newRefundTransaction(incomeTransaction, 10000)
+		assert.Equal(t, errs.ErrRefundOriginalTransactionInvalid, Transactions.ValidateRefundTransaction(incomeTransaction, "CNY", nil, refund, "CNY"))
+	})
+
+	t.Run("original transaction does not exist", func(t *testing.T) {
+		refund := newRefundTransaction(originalTransaction, 10000)
+		assert.Equal(t, errs.ErrRefundOriginalTransactionInvalid, Transactions.ValidateRefundTransaction(nil, "CNY", nil, refund, "CNY"))
+	})
+
+	t.Run("refund of a refund is not allowed", func(t *testing.T) {
+		refundOfRefund := newRefundTransaction(originalTransaction, 10000)
+		assert.Equal(t, errs.ErrRefundOriginalTransactionInvalid, Transactions.ValidateRefundTransaction(refundOfRefund, "CNY", nil, newRefundTransaction(refundOfRefund, 100), "CNY"))
+	})
+
+	t.Run("refund transaction must be income", func(t *testing.T) {
+		expenseRefund := newRefundTransaction(originalTransaction, 10000)
+		expenseRefund.Type = models.TRANSACTION_DB_TYPE_EXPENSE
+		assert.Equal(t, errs.ErrTransactionTypeInvalid, Transactions.ValidateRefundTransaction(originalTransaction, "CNY", nil, expenseRefund, "CNY"))
+	})
+
+	t.Run("refund amount must be greater than zero", func(t *testing.T) {
+		refund := newRefundTransaction(originalTransaction, 0)
+		assert.Equal(t, errs.ErrAmountInvalid, Transactions.ValidateRefundTransaction(originalTransaction, "CNY", nil, refund, "CNY"))
+	})
+
+	t.Run("refund account currency must match original account currency", func(t *testing.T) {
+		refund := newRefundTransaction(originalTransaction, 10000)
+		assert.Equal(t, errs.ErrRefundAccountCurrencyMismatch, Transactions.ValidateRefundTransaction(originalTransaction, "CNY", nil, refund, "USD"))
+	})
+}
+
+func TestValidateOriginalTransactionChange(t *testing.T) {
+	originalTransaction := &models.Transaction{TransactionId: 1, Type: models.TRANSACTION_DB_TYPE_EXPENSE, Amount: 10000}
+
+	t.Run("no need to check when there is no refund", func(t *testing.T) {
+		changedTransaction := &models.Transaction{TransactionId: 1, Type: models.TRANSACTION_DB_TYPE_INCOME, Amount: 5000}
+		assert.Nil(t, Transactions.ValidateOriginalTransactionChange(changedTransaction, "CNY", nil, "CNY"))
+	})
+
+	t.Run("change is allowed when refunded amount is not exceeded", func(t *testing.T) {
+		refunds := newRefundTransactions(originalTransaction, 3000)
+		changedTransaction := &models.Transaction{TransactionId: 1, Type: models.TRANSACTION_DB_TYPE_EXPENSE, Amount: 3000}
+		assert.Nil(t, Transactions.ValidateOriginalTransactionChange(changedTransaction, "CNY", refunds, "CNY"))
+	})
+
+	t.Run("amount cannot be less than refunded amount", func(t *testing.T) {
+		refunds := newRefundTransactions(originalTransaction, 3000, 2000)
+		changedTransaction := &models.Transaction{TransactionId: 1, Type: models.TRANSACTION_DB_TYPE_EXPENSE, Amount: 4999}
+		assert.Equal(t, errs.ErrTransactionAmountLessThanRefunded, Transactions.ValidateOriginalTransactionChange(changedTransaction, "CNY", refunds, "CNY"))
+	})
+
+	t.Run("type cannot be changed when there is refund", func(t *testing.T) {
+		refunds := newRefundTransactions(originalTransaction, 3000)
+		changedTransaction := &models.Transaction{TransactionId: 1, Type: models.TRANSACTION_DB_TYPE_INCOME, Amount: 10000}
+		assert.Equal(t, errs.ErrTransactionTypeInvalid, Transactions.ValidateOriginalTransactionChange(changedTransaction, "CNY", refunds, "CNY"))
+	})
+
+	t.Run("account currency cannot be changed when there is refund", func(t *testing.T) {
+		refunds := newRefundTransactions(originalTransaction, 3000)
+		changedTransaction := &models.Transaction{TransactionId: 1, Type: models.TRANSACTION_DB_TYPE_EXPENSE, Amount: 10000}
+		assert.Equal(t, errs.ErrRefundAccountCurrencyMismatch, Transactions.ValidateOriginalTransactionChange(changedTransaction, "CNY", refunds, "USD"))
+	})
+}
+
+func newRefundTransaction(originalTransaction *models.Transaction, amount int64) *models.Transaction {
+	return &models.Transaction{
+		TransactionId:         1000 + amount,
+		Type:                  models.TRANSACTION_DB_TYPE_INCOME,
+		Amount:                amount,
+		OriginalTransactionId: originalTransaction.TransactionId,
+	}
+}
+
+func newRefundTransactions(originalTransaction *models.Transaction, amounts ...int64) []*models.Transaction {
+	refunds := make([]*models.Transaction, 0, len(amounts))
+
+	for _, amount := range amounts {
+		refunds = append(refunds, newRefundTransaction(originalTransaction, amount))
+	}
+
+	return refunds
 }

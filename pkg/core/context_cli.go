@@ -47,6 +47,11 @@ func (c *CliContext) String(name string) string {
 	return c.command.String(name)
 }
 
+// IsSet returns whether the parameter was explicitly specified
+func (c *CliContext) IsSet(name string) bool {
+	return c.command.IsSet(name)
+}
+
 // WrapCliContext returns a context wrapped by this file
 func WrapCilContext(ctx context.Context, cmd *cli.Command) *CliContext {
 	return &CliContext{

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"fmt"
 	"log"
 	"os"
@@ -13,6 +14,9 @@ import (
 	"github.com/mayswind/ezbookkeeping/pkg/core"
 	"github.com/mayswind/ezbookkeeping/pkg/utils"
 )
+
+//go:embed conf/folio.ini
+var defaultConfigTemplate string
 
 var (
 	// Version holds the version of this execution program
@@ -26,6 +30,8 @@ var (
 )
 
 func main() {
+	cmd.SetDefaultConfigTemplate(defaultConfigTemplate)
+
 	core.Version = Version
 	core.CommitHash = CommitHash
 	core.BuildTime = BuildUnixTime
@@ -36,6 +42,7 @@ func main() {
 		Version: GetFullVersion(),
 		Commands: []*cli.Command{
 			cmd.WebServer,
+			cmd.Setup,
 			cmd.Database,
 			cmd.UserData,
 			cmd.CronJobs,

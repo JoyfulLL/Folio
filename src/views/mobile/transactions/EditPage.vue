@@ -441,6 +441,20 @@
             ></f7-list-input>
         </f7-list>
 
+        <f7-block class="transaction-refund-timeline-block" v-if="showRefundTimeline">
+            <TransactionRefundTimeline :transaction="transaction" :currency="sourceAccountCurrency || defaultCurrency"
+                                       @original-transaction-click="openTransactionDetail($event)"
+                                       @refund-click="openTransactionDetail($event)" />
+        </f7-block>
+        <f7-block class="transaction-refund-info" v-else-if="refundOriginalTransaction && mode !== TransactionEditPageMode.View">
+            <span class="text-income">{{ tt('Refund') }}</span>
+            <span class="mx-1">·</span>
+            <span>{{ tt('Original Transaction') }}</span>
+            <span class="mx-1">:</span>
+            <span>{{ refundOriginalTransaction.category?.name || refundOriginalTransaction.comment }}</span>
+            <span class="text-expense ms-1">{{ getRefundDisplayAmount(refundOriginalTransaction.sourceAmount, refundOriginalTransaction.hideAmount) }}</span>
+        </f7-block>
+
         <f7-actions close-by-outside-click close-on-escape :opened="showGeoLocationActionSheet" @actions:closed="showGeoLocationActionSheet = false">
             <f7-actions-group>
                 <f7-actions-button v-if="mode !== TransactionEditPageMode.View" @click="updateGeoLocation(true)">{{ tt('Update Geographic Location') }}</f7-actions-button>
@@ -471,6 +485,9 @@
             </f7-actions-group>
             <f7-actions-group v-if="pageTypeAndMode?.type === TransactionEditPageType.Transaction && (mode === TransactionEditPageMode.Add || mode === TransactionEditPageMode.Edit) && isTransactionPicturesEnabled() && !showTransactionPictures">
                 <f7-actions-button @click="showTransactionPictures = true">{{ tt('Add Picture') }}</f7-actions-button>
+            </f7-actions-group>
+            <f7-actions-group v-if="pageTypeAndMode?.type === TransactionEditPageType.Transaction && mode === TransactionEditPageMode.View && isRefundable">
+                <f7-actions-button @click="refund">{{ tt('Refund') }}</f7-actions-button>
             </f7-actions-group>
             <f7-actions-group v-if="pageTypeAndMode?.type === TransactionEditPageType.Transaction && mode === TransactionEditPageMode.View && transaction.type !== TransactionType.ModifyBalance">
                 <f7-actions-button @click="duplicate(false, false)">{{ tt('Duplicate') }}</f7-actions-button>
@@ -523,6 +540,7 @@
 import { ref, computed, watch, useTemplateRef } from 'vue';
 import type { PhotoBrowser, Router } from 'framework7/types';
 
+import TransactionRefundTimeline from '@/components/common/TransactionRefundTimeline.vue';
 import { useI18n } from '@/locales/helpers.ts';
 import { useI18nUIComponents, isiOS, showLoading, hideLoading, closeAllDialog } from '@/lib/ui/mobile.ts';
 import {
@@ -564,11 +582,12 @@ import { parseBigDecimal } from '@/lib/numeral.ts';
 import {
     getTimezoneOffset,
     getTimezoneOffsetMinutes,
+    getCurrentUnixTime,
     parseDateTimeFromUnixTimeWithTimezoneOffset
 } from '@/lib/datetime.ts';
 import { generateRandomUUID } from '@/lib/misc.ts';
 import { getTransactionPrimaryCategoryName, getTransactionSecondaryCategoryName } from '@/lib/category.ts';
-import { type SetTransactionOptions } from '@/lib/transaction.ts';
+import { type SetTransactionOptions, isTransactionRefundable, setTransactionModelAsRefund } from '@/lib/transaction.ts';
 import {
     isTransactionFromAITextRecognitionEnabled,
     isTransactionPicturesEnabled,
@@ -697,6 +716,18 @@ const showTransactionPictures = ref<boolean>(pageTypeAndMode?.type === Transacti
     && (pageTypeAndMode?.mode === TransactionEditPageMode.Add || pageTypeAndMode?.mode === TransactionEditPageMode.Edit)
     && settingsStore.appSettings.alwaysShowTransactionPicturesInMobileTransactionEditPage);
 const showAITextRecognitionSheet = ref<boolean>(false);
+// the original expense transaction of the refund which is being created in this page
+const refundOriginalTransaction = ref<Transaction | null>(null);
+
+const isRefundable = computed<boolean>(() => pageTypeAndMode?.type === TransactionEditPageType.Transaction
+    && mode.value === TransactionEditPageMode.View
+    && transaction.value instanceof Transaction
+    && isTransactionRefundable(transaction.value));
+
+const showRefundTimeline = computed<boolean>(() => pageTypeAndMode?.type === TransactionEditPageType.Transaction
+    && mode.value === TransactionEditPageMode.View
+    && transaction.value instanceof Transaction
+    && (!!transaction.value.originalTransaction || !!transaction.value.refunds?.length));
 
 const quickSaveButtonStyleType = computed<number>(() => settingsStore.appSettings.quickSaveButtonStyleInMobileTransactionListPage);
 const quickSaveButtonFloatingPosition = computed<string>(() => {
@@ -965,6 +996,10 @@ function init(): void {
             }
 
             promises.push(transactionsStore.getTransaction({ transactionId: query['id'], withPictures: mode.value !== TransactionEditPageMode.Add }));
+        } else if (mode.value === TransactionEditPageMode.Add && query['refundOf']) {
+            // create a refund of the specified expense transaction
+            duplicateFromId.value = query['refundOf'];
+            promises.push(transactionsStore.getTransaction({ transactionId: query['refundOf'], withPictures: false }));
         }
     } else if (pageTypeAndMode.type === TransactionEditPageType.Template) {
         const template = TransactionTemplate.createNewTransactionTemplate(transaction.value);
@@ -1039,13 +1074,22 @@ function init(): void {
             }
         }
 
+        let refundOriginalTransactionFromResponse: Transaction | null = null;
+
+        if (pageTypeAndMode.type === TransactionEditPageType.Transaction && mode.value === TransactionEditPageMode.Add && query['refundOf'] && responses[4] instanceof Transaction && responses[4].type === TransactionType.Expense) {
+            refundOriginalTransactionFromResponse = responses[4];
+        }
+
         setTransactionModel(
             fromTransaction,
             initOptions,
             pageTypeAndMode.type === TransactionEditPageType.Transaction && (mode.value === TransactionEditPageMode.Edit || mode.value === TransactionEditPageMode.View)
         );
 
-        if (pageTypeAndMode.type === TransactionEditPageType.Transaction && query['id'] && responses[4] instanceof Transaction) {
+        if (refundOriginalTransactionFromResponse) {
+            refundOriginalTransaction.value = refundOriginalTransactionFromResponse;
+            setTransactionModelAsRefund(transaction.value as Transaction, refundOriginalTransactionFromResponse, getCurrentUnixTime(), settingsStore.appSettings.timeZone);
+        } else if (pageTypeAndMode.type === TransactionEditPageType.Transaction && query['id'] && responses[4] instanceof Transaction) {
             if (fromTransaction && query['withTime'] && query['withTime'] === 'true') {
                 transaction.value.time = fromTransaction.time;
                 transaction.value.timeZone = fromTransaction.timeZone;
@@ -1077,7 +1121,7 @@ function init(): void {
         // so typing can begin immediately after the + button opens the page.
         if (mode.value === TransactionEditPageMode.Add
             && pageTypeAndMode?.type === TransactionEditPageType.Transaction
-            && !query['id'] && !query['templateId'] && !query['amount']
+            && !query['id'] && !query['templateId'] && !query['amount'] && !query['refundOf']
             && !isDefined(props.autoRecognizeClipboardText) && !props.autoUploadPicture) {
             autoOpenAmountPadForNewTransaction.value = true;
         }
@@ -1452,6 +1496,43 @@ function duplicate(withTime?: boolean, withGeoLocation?: boolean): void {
     props.f7router.navigate(`/transaction/add?id=${transaction.value.id}&type=${transaction.value.type}&withTime=${withTime ?? false}&withGeoLocation=${withGeoLocation ?? false}`);
 }
 
+function refund(): void {
+    if (!isRefundable.value || !(transaction.value instanceof Transaction)) {
+        return;
+    }
+
+    props.f7router.navigate(`/transaction/add?refundOf=${encodeURIComponent(transaction.value.id)}`);
+}
+
+function openTransactionDetail(targetTransaction: Transaction): void {
+    props.f7router.navigate(`/transaction/detail?id=${encodeURIComponent(targetTransaction.id)}&type=${targetTransaction.type}`);
+}
+
+function getRefundDisplayAmount(amount: number, hideAmount: boolean): string {
+    const currency = refundOriginalTransaction.value?.sourceAccount?.currency || defaultCurrency.value;
+    return getDisplayAmount(parseBigDecimal(amount), hideAmount, currency);
+}
+
+// reload the transaction when returning to this page (e.g. after creating a refund), so that the refund timeline is up to date
+function reloadTransaction(): void {
+    if (!query['id'] || loading.value) {
+        return;
+    }
+
+    loading.value = true;
+
+    transactionsStore.getTransaction({ transactionId: query['id'] }).then(transaction => {
+        setTransactionModel(transaction, getQueryTransactionOptions(), true);
+        loading.value = false;
+    }).catch(error => {
+        loading.value = false;
+
+        if (!error.processed) {
+            showToast(error.message || error);
+        }
+    });
+}
+
 function onUploadPicture(event: Event): void {
     if (!event || !event.target) {
         return;
@@ -1488,6 +1569,11 @@ watch([autoOpenAmountPadForNewTransaction, pageHasAppeared, loading], tryAutoOpe
 
 function onPageAfterIn(): void {
     routeBackOnError(props.f7router, loadingError);
+
+    if (pageHasAppeared.value && pageTypeAndMode?.type === TransactionEditPageType.Transaction && mode.value === TransactionEditPageMode.View) {
+        reloadTransaction();
+    }
+
     pageHasAppeared.value = true;
     tryAutoOpenAmountPad();
 

@@ -192,7 +192,7 @@
 
                                                     <div class="mt-4" v-if="element.type === AccountType.MultiSubAccounts.type">
                                                         <v-btn-toggle
-                                                            class="account-subaccounts"
+                                                            class="account-subaccounts folio-chip-group"
                                                             variant="outlined"
                                                             color="primary"
                                                             density="compact"
@@ -987,28 +987,28 @@ reload(false);
     }
 
     .account-subaccounts {
-        overflow-x: auto;
-        white-space: nowrap;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
         min-height: 34px;
+        overflow: visible;
+        white-space: normal;
 
         &.v-btn-toggle {
             height: auto !important;
             padding: 0;
             border: none;
+            border-radius: 0;
 
             > .v-btn {
                 width: auto !important;
-                border: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+                max-width: 100%;
+                flex: 0 0 auto;
+                border: thin solid rgba(var(--v-border-color), var(--v-border-opacity)) !important;
+                border-radius: 999px !important;
 
-                &:not(:first-child) {
-                    border-top-left-radius: 0;
-                    border-bottom-left-radius: 0;
-                    border-left: none;
-                }
-
-                &:not(:last-child) {
-                    border-top-right-radius: 0;
-                    border-bottom-right-radius: 0;
+                &.v-btn--active {
+                    border-color: rgb(var(--v-theme-primary)) !important;
                 }
             }
         }

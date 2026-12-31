@@ -53,4 +53,8 @@ var (
 	ErrGeographicLocationInvalid                                   = NewNormalError(NormalSubcategoryTransaction, 46, http.StatusBadRequest, "geographic location is invalid")
 	ErrTransactionBatchCreateNoTransactions                        = NewNormalError(NormalSubcategoryTransaction, 47, http.StatusBadRequest, "no transactions")
 	ErrTransactionBatchCreateTooManyTransactions                   = NewNormalError(NormalSubcategoryTransaction, 48, http.StatusBadRequest, "too many transactions")
+	ErrRefundOriginalTransactionInvalid                            = NewNormalError(NormalSubcategoryTransaction, 49, http.StatusBadRequest, "refund original transaction is invalid")
+	ErrRefundAmountExceedsRemaining                                = NewNormalError(NormalSubcategoryTransaction, 50, http.StatusBadRequest, "refund amount exceeds the remaining refundable amount")
+	ErrRefundAccountCurrencyMismatch                               = NewNormalError(NormalSubcategoryTransaction, 51, http.StatusBadRequest, "refund account currency does not match original transaction account currency")
+	ErrTransactionAmountLessThanRefunded                           = NewNormalError(NormalSubcategoryTransaction, 52, http.StatusBadRequest, "transaction amount cannot be less than refunded amount")
 )

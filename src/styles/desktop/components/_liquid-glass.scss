@@ -78,8 +78,10 @@
 
     /* A button group is one control: a single clean frosted surface. Vuetify's
        outlined borders on the children are what leave broken corner arcs and
-       divider lines, so drop them entirely and draw one layer on the group. */
-    .v-btn-group {
+       divider lines, so drop them entirely and draw one layer on the group.
+       Chip groups lay out independent pills, so they must be excluded or the
+       group layer paints a square slab behind the rounded pills. */
+    .v-btn-group:not(.folio-chip-group) {
         position: relative;
         isolation: isolate;
         border: 0 !important;

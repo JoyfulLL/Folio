@@ -213,6 +213,47 @@ export function setTransactionModelByTransaction(transaction: Transaction, trans
 
         if (setContextData) {
             transaction.setGeoLocation(transaction2.geoLocation);
+            // refund fields are only loaded in transaction detail, they are not part of a new transaction
+            transaction.originalTransactionId = transaction2.originalTransactionId;
+            transaction.originalTransaction = transaction2.originalTransaction;
+            transaction.refundedAmount = transaction2.refundedAmount;
+            transaction.refunds = transaction2.refunds;
         }
     }
+}
+
+// Returns the amount which can still be refunded for an expense transaction (original amount minus refunded amount)
+export function getTransactionRefundableAmount(transaction: Transaction): number {
+    if (transaction.type !== TransactionType.Expense) {
+        return 0;
+    }
+
+    return Math.max(0, transaction.sourceAmount - transaction.refundedAmount);
+}
+
+// Only an editable expense transaction with remaining refundable amount can be refunded
+export function isTransactionRefundable(transaction: Transaction): boolean {
+    return transaction.type === TransactionType.Expense && transaction.editable && getTransactionRefundableAmount(transaction) > 0;
+}
+
+// Turns a new transaction model into a refund transaction of the specified original expense transaction.
+// The category is not changed here, it is the default income category of the edit form.
+export function setTransactionModelAsRefund(transaction: Transaction, originalTransaction: Transaction, time: number, timeZone: string): void {
+    transaction.type = TransactionType.Income;
+    transaction.time = time;
+    transaction.timeZone = timeZone;
+    transaction.utcOffset = getTimezoneOffsetMinutes(time, timeZone);
+    transaction.sourceAccountId = originalTransaction.sourceAccountId;
+    transaction.destinationAccountId = '';
+    transaction.sourceAmount = getTransactionRefundableAmount(originalTransaction);
+    transaction.destinationAmount = 0;
+    transaction.hideAmount = originalTransaction.hideAmount;
+    transaction.comment = originalTransaction.comment;
+    transaction.tagIds = [];
+    transaction.clearPictures();
+    transaction.removeGeoLocation();
+    transaction.originalTransaction = undefined;
+    transaction.refundedAmount = 0;
+    transaction.refunds = undefined;
+    transaction.originalTransactionId = originalTransaction.id;
 }

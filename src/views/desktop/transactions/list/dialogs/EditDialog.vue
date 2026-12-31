@@ -364,6 +364,20 @@
                                         v-model="transaction.comment"
                                     />
                                 </v-col>
+                                <v-col cols="12" class="transaction-refund-info" v-if="refundOriginalTransaction && (mode === TransactionEditPageMode.Add || mode === TransactionEditPageMode.Edit)">
+                                    <v-icon :icon="mdiCashRefund" size="20" class="text-income me-1" />
+                                    <span class="text-income">{{ tt('Refund') }}</span>
+                                    <span class="mx-1">·</span>
+                                    <span>{{ tt('Original Transaction') }}</span>
+                                    <span class="mx-1">:</span>
+                                    <span>{{ refundOriginalTransaction.category?.name || refundOriginalTransaction.comment }}</span>
+                                    <span class="text-expense ms-1">{{ getRefundDisplayAmount(refundOriginalTransaction.sourceAmount, refundOriginalTransaction.hideAmount) }}</span>
+                                </v-col>
+                                <v-col cols="12" v-if="showRefundTimeline">
+                                    <TransactionRefundTimeline :transaction="transaction" :currency="sourceAccountCurrency || defaultCurrency"
+                                                               @original-transaction-click="showTransactionDetailById($event.id)"
+                                                               @refund-click="showTransactionDetailById($event.id)" />
+                                </v-col>
                             </v-row>
                         </v-form>
                     </v-window-item>
@@ -454,6 +468,10 @@
                         </div>
                     </template>
                 </v-tooltip>
+                <v-btn color="success" variant="tonal" :disabled="loading || submitting || recognizing"
+                       v-if="mode === TransactionEditPageMode.View && isRefundable" @click="refund">
+                    {{ tt('Refund') }}
+                </v-btn>
                 <v-btn-group variant="tonal" density="comfortable"
                              v-if="mode === TransactionEditPageMode.View && transaction.type !== TransactionType.ModifyBalance">
                     <v-btn :disabled="loading || submitting || recognizing"
@@ -506,6 +524,7 @@
 
 <script setup lang="ts">
 import MapView from '@/components/common/MapView.vue';
+import TransactionRefundTimeline from '@/components/common/TransactionRefundTimeline.vue';
 import ConfirmDialog from '@/components/desktop/ConfirmDialog.vue';
 import SnackBar from '@/components/desktop/SnackBar.vue';
 
@@ -547,11 +566,12 @@ import {
     getCurrentUnixTime
 } from '@/lib/datetime.ts';
 import { generateRandomUUID } from '@/lib/misc.ts';
+import { parseBigDecimal } from '@/lib/numeral.ts';
 import {
     getTransactionPrimaryCategoryName,
     getTransactionSecondaryCategoryName
 } from '@/lib/category.ts';
-import { type SetTransactionOptions } from '@/lib/transaction.ts';
+import { type SetTransactionOptions, isTransactionRefundable, setTransactionModelAsRefund } from '@/lib/transaction.ts';
 import {
     isTransactionFromAITextRecognitionEnabled,
     isTransactionPicturesEnabled,
@@ -576,7 +596,8 @@ import {
     mdiMenuDown,
     mdiImagePlusOutline,
     mdiTrashCanOutline,
-    mdiFullscreen
+    mdiFullscreen,
+    mdiCashRefund
 } from '@mdi/js';
 
 export interface TransactionEditOptions extends SetTransactionOptions {
@@ -656,6 +677,7 @@ const {
     updateTransactionTime,
     updateTransactionTimezone,
     swapTransactionData,
+    getDisplayAmount,
     getTransactionPictureUrl
 } = useTransactionEditPageBase(props.type);
 
@@ -687,6 +709,21 @@ const removingPictureId = ref<string>('');
 const pastedText = ref<string>('');
 
 const initOptions = ref<TransactionEditOptions | undefined>(undefined);
+
+// the original expense transaction of the refund which is being created in this dialog
+const refundOriginalTransaction = ref<Transaction | null>(null);
+// whether a refund has been created in this dialog, the transaction list should be refreshed after dialog closed
+const refundCreated = ref<boolean>(false);
+
+const isRefundable = computed<boolean>(() => props.type === TransactionEditPageType.Transaction
+    && mode.value === TransactionEditPageMode.View
+    && transaction.value instanceof Transaction
+    && isTransactionRefundable(transaction.value));
+
+const showRefundTimeline = computed<boolean>(() => props.type === TransactionEditPageType.Transaction
+    && mode.value === TransactionEditPageMode.View
+    && transaction.value instanceof Transaction
+    && (!!transaction.value.originalTransaction || !!transaction.value.refunds?.length));
 
 const sourceAmountColor = computed<string | undefined>(() => {
     if (transaction.value.type === TransactionType.Expense) {
@@ -735,6 +772,8 @@ function open(options: TransactionEditOptions): Promise<TransactionEditResponse 
     geoLocationStatus.value = null;
     setGeoLocationByClickMap.value = false;
     originalTransactionEditable.value = false;
+    refundOriginalTransaction.value = null;
+    refundCreated.value = false;
     noTransactionDraft.value = options.noTransactionDraft || false;
 
     initOptions.value = options;
@@ -916,6 +955,13 @@ function save(afterAction: AfterSaveAction): void {
                     transactionsStore.clearTransactionDraft();
                 }
 
+                if (mode.value === TransactionEditPageMode.Add && refundOriginalTransaction.value) {
+                    // go back to the original expense transaction to show the refund timeline
+                    refundCreated.value = true;
+                    showTransactionDetailById(refundOriginalTransaction.value.id);
+                    return;
+                }
+
                 if (mode.value === TransactionEditPageMode.Add && (afterAction === AfterSaveAction.StayWithNewTransaction || afterAction === AfterSaveAction.StayWithCurrentTransaction)) {
                     snackbar.value?.showMessage('You have added a new transaction');
                     updateTransactionModelByAfterSaveAction(afterAction, initOptions.value);
@@ -1059,6 +1105,12 @@ function duplicate(withTime?: boolean, withGeoLocation?: boolean): void {
     activeTab.value = 'basicInfo';
     transaction.value.id = '';
 
+    // the duplicated transaction is a normal transaction, not a refund
+    transaction.value.originalTransactionId = '';
+    transaction.value.originalTransaction = undefined;
+    transaction.value.refundedAmount = 0;
+    transaction.value.refunds = undefined;
+
     if (!withTime) {
         transaction.value.time = getCurrentUnixTime();
         transaction.value.timeZone = settingsStore.appSettings.timeZone;
@@ -1071,6 +1123,60 @@ function duplicate(withTime?: boolean, withGeoLocation?: boolean): void {
 
     transaction.value.clearPictures();
     mode.value = TransactionEditPageMode.Add;
+}
+
+function refund(): void {
+    if (!isRefundable.value || !(transaction.value instanceof Transaction)) {
+        return;
+    }
+
+    const originalTransaction = Transaction.of(transaction.value);
+    refundOriginalTransaction.value = originalTransaction;
+    editId.value = null;
+    // a refund is created from an existed transaction, so do not save it as a transaction draft
+    duplicateFromId.value = originalTransaction.id;
+    clientSessionId.value = generateRandomUUID();
+    submitted.value = false;
+    activeTab.value = 'basicInfo';
+
+    setTransactionModelAsRefund(transaction.value, originalTransaction, getCurrentUnixTime(), settingsStore.appSettings.timeZone);
+    transaction.value.id = '';
+    mode.value = TransactionEditPageMode.Add;
+}
+
+function showTransactionDetailById(transactionId: string): void {
+    loading.value = true;
+
+    transactionsStore.getTransaction({ transactionId }).then(transaction => {
+        showTransactionDetail(transaction);
+        loading.value = false;
+    }).catch(error => {
+        loading.value = false;
+
+        if (!error.processed && rejectFunc) {
+            rejectFunc(error);
+            showState.value = false;
+        }
+    });
+}
+
+function showTransactionDetail(transaction: Transaction): void {
+    refundOriginalTransaction.value = null;
+    duplicateFromId.value = null;
+    addByTemplateId.value = null;
+    editId.value = transaction.id;
+    originalTransactionEditable.value = transaction.editable;
+    submitted.value = false;
+    activeTab.value = 'basicInfo';
+
+    setTransactionModel(transaction, initOptions.value, true);
+    initTransaction.value = Transaction.of(transaction);
+    mode.value = TransactionEditPageMode.View;
+}
+
+function getRefundDisplayAmount(amount: number, hideAmount: boolean): string {
+    const currency = refundOriginalTransaction.value?.sourceAccount?.currency || defaultCurrency.value;
+    return getDisplayAmount(parseBigDecimal(amount), hideAmount, currency);
 }
 
 function edit(): void {
@@ -1086,7 +1192,11 @@ function remove(): void {
         return;
     }
 
-    confirmDialog.value?.open('Are you sure you want to delete this transaction?').then(() => {
+    const hasRefunds = !!(transaction.value instanceof Transaction && transaction.value.refunds?.length);
+
+    confirmDialog.value?.open(hasRefunds
+        ? tt('This transaction has refund records. After deletion, the refund transactions will be kept as normal income transactions. Are you sure you want to delete this transaction?')
+        : 'Are you sure you want to delete this transaction?').then(() => {
         submitting.value = true;
 
         transactionsStore.deleteTransaction({
@@ -1111,7 +1221,7 @@ function remove(): void {
 
 function cancel(): void {
     const doClose = function () {
-        if (props.type === TransactionEditPageType.Transaction && mode.value === TransactionEditPageMode.Add && submitted.value && resolveFunc) {
+        if (props.type === TransactionEditPageType.Transaction && resolveFunc && ((mode.value === TransactionEditPageMode.Add && submitted.value) || refundCreated.value)) {
             resolveFunc({
                 message: 'You have added a new transaction'
             });
