@@ -581,6 +581,12 @@
                                             <span class="ms-1" v-else-if="transaction.type !== TransactionType.ModifyBalance && !transaction.category">
                                                 {{ getTransactionTypeName(transaction.type, 'Transaction') }}
                                             </span>
+                                            <v-chip class="ms-1 transaction-refund-badge" size="x-small" label color="success" variant="tonal"
+                                                    v-if="transaction.originalTransactionId">{{ tt('Refund') }}</v-chip>
+                                            <v-chip class="ms-1 transaction-refund-badge" size="x-small" label color="success" variant="tonal"
+                                                    :title="getRefundedAmountTitle(transaction)" v-else-if="transaction.refundedAmount > 0">
+                                                {{ transaction.refundedAmount >= transaction.sourceAmount ? tt('Fully Refunded') : tt('Partially Refunded') }}
+                                            </v-chip>
                                         </div>
                                     </td>
                                     <td class="transaction-table-column-amount" :class="{ 'text-expense': transaction.type === TransactionType.Expense, 'text-income': transaction.type === TransactionType.Income }">
@@ -785,6 +791,7 @@ import {
     getFullMonthDateRange,
     getValidMonthDayOrCurrentDayShortDate
 } from '@/lib/datetime.ts';
+import { parseBigDecimal } from '@/lib/numeral.ts';
 import {
     getAccountIconType,
     getCategoryIconType
@@ -851,6 +858,7 @@ const theme = useTheme();
 const {
     tt,
     formatRange,
+    formatAmountToLocalizedNumeralsWithCurrency,
     getAllRecentMonthDateRanges,
     getWeekdayLongName,
     getTablePageOptions
@@ -1763,6 +1771,14 @@ function exportTransactions(fileExtension: string): void {
             snackbar.value?.showError(error);
         }
     });
+}
+
+function getRefundedAmountTitle(transaction: Transaction): string {
+    if (!transaction.sourceAccount) {
+        return tt('Refunded');
+    }
+
+    return `${tt('Refunded')} ${formatAmountToLocalizedNumeralsWithCurrency(parseBigDecimal(transaction.refundedAmount), transaction.sourceAccount.currency)}`;
 }
 
 function show(transaction: Transaction): void {

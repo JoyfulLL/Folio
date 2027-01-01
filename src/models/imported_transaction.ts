@@ -71,7 +71,8 @@ export class ImportTransaction implements ImportTransactionResponse {
             pictureIds: [],
             comment: this.comment,
             geoLocation: this.geoLocation,
-            clientSessionId: ''
+            clientSessionId: '',
+            originalTransactionId: '0'
         };
     }
 

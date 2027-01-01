@@ -531,6 +531,92 @@ func (s *TransactionService) GetTransactionsByTransactionIds(c core.Context, uid
 	return transactions, err
 }
 
+// GetRefundTransactionsByOriginalTransactionIds returns all not deleted refund transactions of specified original transactions,
+// and the refund transactions are grouped by their original transaction id
+func (s *TransactionService) GetRefundTransactionsByOriginalTransactionIds(c core.Context, uid int64, originalTransactionIds []int64) (map[int64][]*models.Transaction, error) {
+	if uid <= 0 {
+		return nil, errs.ErrUserIdInvalid
+	}
+
+	refundsMap := make(map[int64][]*models.Transaction)
+
+	if len(originalTransactionIds) <= 0 {
+		return refundsMap, nil
+	}
+
+	var refunds []*models.Transaction
+	err := s.UserDataDB(uid).NewSession(c).Where("uid=? AND deleted=?", uid, false).In("original_transaction_id", originalTransactionIds).Find(&refunds)
+
+	if err != nil {
+		return nil, err
+	}
+
+	for _, refund := range refunds {
+		refundsMap[refund.OriginalTransactionId] = append(refundsMap[refund.OriginalTransactionId], refund)
+	}
+
+	return refundsMap, nil
+}
+
+// GetTotalRefundedAmount returns total refunded amount of specified refund transactions
+func (s *TransactionService) GetTotalRefundedAmount(refunds []*models.Transaction) int64 {
+	totalRefundedAmount := int64(0)
+
+	for _, refund := range refunds {
+		totalRefundedAmount += refund.Amount
+	}
+
+	return totalRefundedAmount
+}
+
+// ValidateRefundTransaction checks whether a refund transaction is valid for its original expense transaction.
+// refunds contains all other not deleted refund transactions of the original transaction (excluding the one being validated).
+func (s *TransactionService) ValidateRefundTransaction(originalTransaction *models.Transaction, originalAccountCurrency string, refunds []*models.Transaction, refundTransaction *models.Transaction, refundAccountCurrency string) error {
+	if originalTransaction == nil || originalTransaction.Type != models.TRANSACTION_DB_TYPE_EXPENSE || originalTransaction.IsRefundTransaction() {
+		return errs.ErrRefundOriginalTransactionInvalid
+	}
+
+	if refundTransaction.Type != models.TRANSACTION_DB_TYPE_INCOME {
+		return errs.ErrTransactionTypeInvalid
+	}
+
+	if refundTransaction.Amount <= 0 {
+		return errs.ErrAmountInvalid
+	}
+
+	if refundAccountCurrency != originalAccountCurrency {
+		return errs.ErrRefundAccountCurrencyMismatch
+	}
+
+	if s.GetTotalRefundedAmount(refunds)+refundTransaction.Amount > originalTransaction.Amount {
+		return errs.ErrRefundAmountExceedsRemaining
+	}
+
+	return nil
+}
+
+// ValidateOriginalTransactionChange checks whether an expense transaction which has refund transactions can be changed as specified.
+// refunds contains all not deleted refund transactions of the transaction
+func (s *TransactionService) ValidateOriginalTransactionChange(transaction *models.Transaction, originalAccountCurrency string, refunds []*models.Transaction, newAccountCurrency string) error {
+	if len(refunds) == 0 {
+		return nil
+	}
+
+	if transaction.Type != models.TRANSACTION_DB_TYPE_EXPENSE {
+		return errs.ErrTransactionTypeInvalid
+	}
+
+	if newAccountCurrency != originalAccountCurrency {
+		return errs.ErrRefundAccountCurrencyMismatch
+	}
+
+	if s.GetTotalRefundedAmount(refunds) > transaction.Amount {
+		return errs.ErrTransactionAmountLessThanRefunded
+	}
+
+	return nil
+}
+
 // GetAllTransactionCount returns total count of transactions
 func (s *TransactionService) GetAllTransactionCount(c core.Context, uid int64) (int64, error) {
 	return s.GetTransactionCount(c, uid, 0, 0, 0, nil, nil, nil, false, "", "", core.MATCH_MODE_DEFAULT, false)
@@ -1974,6 +2060,15 @@ func (s *TransactionService) DeleteTransaction(c core.Context, uid int64, transa
 
 		if err != nil {
 			return err
+		}
+
+		// Keep refund transactions of this expense as normal income transactions
+		if oldTransaction.Type == models.TRANSACTION_DB_TYPE_EXPENSE {
+			_, err = sess.SetExpr("original_transaction_id", 0).Where("uid=? AND deleted=? AND original_transaction_id=?", uid, false, oldTransaction.TransactionId).Update(&models.Transaction{})
+
+			if err != nil {
+				return err
+			}
 		}
 
 		// Update account table

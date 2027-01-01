@@ -260,3 +260,44 @@ func TestLoadLarkBotConfiguration_InvalidValues(t *testing.T) {
 	err = loadLarkBotConfiguration(config, loadSecretKeyTestIni(t, "[lark_bot]\ntimezone = Invalid/Timezone\n"), "lark_bot")
 	assert.ErrorIs(t, err, errs.ErrInvalidLarkBotTimezone)
 }
+
+func TestLoadConfigurationWithOverrides_Precedence(t *testing.T) {
+	workingPath := t.TempDir()
+
+	for _, directory := range []string{"conf", "public", "data", "storage", "log"} {
+		require.NoError(t, os.MkdirAll(filepath.Join(workingPath, directory), 0700))
+	}
+
+	t.Setenv("FOLIO_WORK_DIR", workingPath)
+	t.Setenv("FOLIO_SERVER_DOMAIN", "env.example.com")
+	t.Setenv("FOLIO_DATABASE_PASSWD", "env-db-passwd")
+	t.Setenv("FOLIOCFP_SECURITY_SECRET_KEY", "")
+
+	configFilePath := filepath.Join(workingPath, "conf", "folio.ini")
+	template, err := os.ReadFile("../../conf/folio.ini")
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(configFilePath, template, 0600))
+
+	overrides := map[string]map[string]string{
+		"server":   {"domain": "cli.example.com", "http_port": "9090"},
+		"database": {"passwd": "cli-db-passwd"},
+		"security": {"secret_key": "cli-secret-key"},
+	}
+
+	config, err := LoadConfigurationWithOverrides(configFilePath, overrides)
+	require.NoError(t, err)
+
+	assert.Equal(t, "cli.example.com", config.Domain)
+	assert.Equal(t, uint16(9090), config.HttpPort)
+	assert.Equal(t, "http://cli.example.com:9090/", config.RootUrl)
+	assert.Equal(t, "cli-db-passwd", config.DatabaseConfig.DatabasePassword)
+	assert.Equal(t, "cli-secret-key", config.SecretKey)
+	assert.False(t, config.SecretKeyGenerated)
+
+	_, err = os.Stat(filepath.Join(workingPath, "data", defaultSecretKeyFileName))
+	assert.True(t, os.IsNotExist(err))
+
+	activeConfigOverridesMutex.RLock()
+	assert.Nil(t, activeConfigOverrides)
+	activeConfigOverridesMutex.RUnlock()
+}

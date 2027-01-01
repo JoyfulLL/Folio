@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"gopkg.in/ini.v1"
@@ -552,6 +553,41 @@ type Config struct {
 	EnableLanguagePreview bool
 }
 
+// activeConfigOverrides holds explicit CLI overrides keyed by the environment
+// variable name of the corresponding config item (e.g. FOLIO_DATABASE_USER).
+// It is scoped to a single LoadConfigurationWithOverrides call so explicit
+// command-line values take precedence over environment variables as well as
+// the config file.
+var (
+	activeConfigOverridesMutex sync.RWMutex
+	activeConfigOverrides      map[string]string
+)
+
+// LoadConfigurationWithOverrides loads setting config from given config file
+// path and applies explicit overrides (section -> item -> value) with the
+// highest priority: CLI override > FOLIOCFP_/FOLIO_ env > config file > default.
+func LoadConfigurationWithOverrides(configFilePath string, overrides map[string]map[string]string) (*Config, error) {
+	keyedOverrides := make(map[string]string)
+
+	for sectionName, items := range overrides {
+		for itemName, value := range items {
+			keyedOverrides[getConfigItemValueEnvironmentKey(sectionName, itemName)] = value
+		}
+	}
+
+	activeConfigOverridesMutex.Lock()
+	activeConfigOverrides = keyedOverrides
+	activeConfigOverridesMutex.Unlock()
+
+	defer func() {
+		activeConfigOverridesMutex.Lock()
+		activeConfigOverrides = nil
+		activeConfigOverridesMutex.Unlock()
+	}()
+
+	return LoadConfiguration(configFilePath)
+}
+
 // LoadConfiguration loads setting config from given config file path
 func LoadConfiguration(configFilePath string) (*Config, error) {
 	var err error
@@ -740,6 +776,23 @@ func GetDefaultConfigFilePath() (string, error) {
 	}
 
 	return cfgFilePath, nil
+}
+
+// GetDefaultConfigFilePathForWrite returns the default config file path without
+// requiring the file to exist, so setup can create it on first run.
+func GetDefaultConfigFilePathForWrite() (string, error) {
+	workingPath, err := getWorkingPath()
+
+	if err != nil {
+		return "", err
+	}
+
+	return filepath.Join(workingPath, defaultConfigPath), nil
+}
+
+// GenerateSecretKey returns a random secret key of the default length
+func GenerateSecretKey() (string, error) {
+	return generateSecretKey(defaultSecretKeyLength)
 }
 
 func loadGlobalConfiguration(config *Config, configFile *ini.File, sectionName string) error {
@@ -1909,6 +1962,14 @@ func getConfigItemBoolValue(configFile *ini.File, sectionName string, itemName s
 }
 
 func getConfigItemValueFromEnvironment(sectionName string, itemName string) string {
+	activeConfigOverridesMutex.RLock()
+	override, hasOverride := activeConfigOverrides[getConfigItemValueEnvironmentKey(sectionName, itemName)]
+	activeConfigOverridesMutex.RUnlock()
+
+	if hasOverride {
+		return override
+	}
+
 	itemFilePathEnvironmentKey := getConfigItemFilePathEnvironmentKey(sectionName, itemName)
 	itemFilePath := os.Getenv(itemFilePathEnvironmentKey)
 

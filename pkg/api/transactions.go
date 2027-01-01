@@ -1253,7 +1253,221 @@ func (a *TransactionsApi) TransactionGetHandler(c *core.WebContext) (any, *errs.
 		transactionResp.Pictures = a.GetTransactionPictureInfoResponseList(pictureInfos, pictureToken)
 	}
 
+	if transaction.Type == models.TRANSACTION_DB_TYPE_EXPENSE {
+		refundsMap, err := a.getTransactionRefundsMap(c, uid, []*models.Transaction{transaction})
+
+		if err != nil {
+			log.Errorf(c, "[transactions.TransactionGetHandler] failed to get refund transactions for user \"uid:%d\", because %s", uid, err.Error())
+			return nil, errs.Or(err, errs.ErrOperationFailed)
+		}
+
+		if refunds := refundsMap[transaction.TransactionId]; len(refunds) > 0 {
+			transactionResp.RefundedAmount = a.transactions.GetTotalRefundedAmount(refunds)
+			transactionResp.Refunds, err = a.getTransactionRefundResponseList(c, user, refunds, clientTimezone, transactionGetReq.TrimAccount, transactionGetReq.TrimCategory)
+
+			if err != nil {
+				log.Errorf(c, "[transactions.TransactionGetHandler] failed to get refund transaction info for user \"uid:%d\", because %s", uid, err.Error())
+				return nil, errs.Or(err, errs.ErrOperationFailed)
+			}
+		}
+	} else if transaction.IsRefundTransaction() {
+		originalTransaction, err := a.transactions.GetTransactionByTransactionId(c, uid, transaction.OriginalTransactionId)
+
+		if err != nil && !isTransactionNotFoundError(err) {
+			log.Errorf(c, "[transactions.TransactionGetHandler] failed to get original transaction \"id:%d\" of refund transaction \"id:%d\" for user \"uid:%d\", because %s", transaction.OriginalTransactionId, transaction.TransactionId, uid, err.Error())
+			return nil, errs.Or(err, errs.ErrOperationFailed)
+		}
+
+		// the original expense may have been deleted, in this case the refund transaction is just a normal income transaction
+		if err == nil {
+			originalAccounts, err := a.accounts.GetAccountsByAccountIds(c, uid, []int64{originalTransaction.AccountId})
+
+			if err != nil {
+				log.Errorf(c, "[transactions.TransactionGetHandler] failed to get original transaction accounts for user \"uid:%d\", because %s", uid, err.Error())
+				return nil, errs.Or(err, errs.ErrOperationFailed)
+			}
+
+			originalCategory, err := a.transactionCategories.GetCategoryByCategoryId(c, uid, originalTransaction.CategoryId)
+
+			if err != nil {
+				// the category of original expense may have been deleted, then show the original transaction without category
+				log.Warnf(c, "[transactions.TransactionGetHandler] failed to get original transaction category \"id:%d\" for user \"uid:%d\", because %s", originalTransaction.CategoryId, uid, err.Error())
+			}
+
+			originalTransactionEditable := originalTransaction.IsEditable(user, clientTimezone, originalAccounts[originalTransaction.AccountId], originalAccounts[originalTransaction.RelatedAccountId])
+			originalTransactionResp := originalTransaction.ToTransactionInfoResponse([]int64{}, originalTransactionEditable)
+
+			if originalTransactionResp != nil {
+				if originalCategory != nil {
+					originalTransactionResp.Category = originalCategory.ToTransactionCategoryInfoResponse()
+				}
+
+				if originalAccount := originalAccounts[originalTransaction.AccountId]; originalAccount != nil {
+					originalTransactionResp.SourceAccount = originalAccount.ToAccountInfoResponse()
+				}
+
+				transactionResp.OriginalTransaction = originalTransactionResp
+			}
+		}
+	}
+
 	return transactionResp, nil
+}
+
+// isTransactionNotFoundError returns whether the error is a "transaction not found" error
+func isTransactionNotFoundError(err error) bool {
+	customErr, ok := err.(*errs.Error)
+	return ok && customErr.Code() == errs.ErrTransactionNotFound.Code()
+}
+
+// getAccountCurrency returns the currency of specified account, and returns empty string if account does not exist
+func getAccountCurrency(account *models.Account) string {
+	if account == nil {
+		return ""
+	}
+
+	return account.Currency
+}
+
+// validateTransactionRefundChange validates the refund relationship when modifying a transaction.
+// It checks the refund amount if the transaction is a refund transaction, and checks the refunded amount if the transaction has refund transactions.
+func (a *TransactionsApi) validateTransactionRefundChange(c *core.WebContext, uid int64, oldTransaction *models.Transaction, newTransaction *models.Transaction, allAccounts map[int64]*models.Account) error {
+	if oldTransaction.IsRefundTransaction() {
+		if newTransaction.Type != models.TRANSACTION_DB_TYPE_INCOME {
+			return errs.ErrTransactionTypeInvalid
+		}
+
+		originalTransaction, err := a.transactions.GetTransactionByTransactionId(c, uid, oldTransaction.OriginalTransactionId)
+
+		if err != nil {
+			// the original expense may have been deleted, in this case the refund transaction is just a normal income transaction
+			if isTransactionNotFoundError(err) {
+				return nil
+			}
+
+			return err
+		}
+
+		originalAccounts, err := a.accounts.GetAccountsByAccountIds(c, uid, []int64{originalTransaction.AccountId})
+
+		if err != nil {
+			return err
+		}
+
+		refundsMap, err := a.getTransactionRefundsMap(c, uid, []*models.Transaction{originalTransaction})
+
+		if err != nil {
+			return err
+		}
+
+		// exclude the refund transaction being modified itself
+		otherRefunds := make([]*models.Transaction, 0, len(refundsMap[originalTransaction.TransactionId]))
+
+		for _, refund := range refundsMap[originalTransaction.TransactionId] {
+			if refund.TransactionId != oldTransaction.TransactionId {
+				otherRefunds = append(otherRefunds, refund)
+			}
+		}
+
+		return a.transactions.ValidateRefundTransaction(
+			originalTransaction,
+			getAccountCurrency(originalAccounts[originalTransaction.AccountId]),
+			otherRefunds,
+			newTransaction,
+			getAccountCurrency(allAccounts[newTransaction.AccountId]),
+		)
+	}
+
+	if oldTransaction.Type != models.TRANSACTION_DB_TYPE_EXPENSE {
+		return nil
+	}
+
+	// type is not changed, amount is not decreased and account is not changed, then no need to check
+	if newTransaction.Type == models.TRANSACTION_DB_TYPE_EXPENSE && newTransaction.Amount >= oldTransaction.Amount && newTransaction.AccountId == oldTransaction.AccountId {
+		return nil
+	}
+
+	refundsMap, err := a.getTransactionRefundsMap(c, uid, []*models.Transaction{oldTransaction})
+
+	if err != nil {
+		return err
+	}
+
+	return a.transactions.ValidateOriginalTransactionChange(
+		newTransaction,
+		getAccountCurrency(allAccounts[oldTransaction.AccountId]),
+		refundsMap[oldTransaction.TransactionId],
+		getAccountCurrency(allAccounts[newTransaction.AccountId]),
+	)
+}
+
+// getTransactionRefundsMap returns all not deleted refund transactions of expense transactions in specified transactions, grouped by original transaction id
+func (a *TransactionsApi) getTransactionRefundsMap(c *core.WebContext, uid int64, transactions []*models.Transaction) (map[int64][]*models.Transaction, error) {
+	emptyMap := make(map[int64][]*models.Transaction)
+
+	// transaction service is not wired in some unit tests which do not need a database
+	if a.transactions == nil {
+		return emptyMap, nil
+	}
+
+	expenseTransactionIds := make([]int64, 0, len(transactions))
+
+	for _, transaction := range transactions {
+		if transaction.Type == models.TRANSACTION_DB_TYPE_EXPENSE {
+			expenseTransactionIds = append(expenseTransactionIds, transaction.TransactionId)
+		}
+	}
+
+	if len(expenseTransactionIds) < 1 {
+		return emptyMap, nil
+	}
+
+	return a.transactions.GetRefundTransactionsByOriginalTransactionIds(c, uid, expenseTransactionIds)
+}
+
+// getTransactionRefundResponseList returns refund transaction responses with account and category info
+func (a *TransactionsApi) getTransactionRefundResponseList(c *core.WebContext, user *models.User, refunds []*models.Transaction, clientTimezone *time.Location, trimAccount bool, trimCategory bool) (models.TransactionInfoResponseSlice, error) {
+	accountIds := make([]int64, 0, len(refunds))
+	categoryIds := make([]int64, 0, len(refunds))
+
+	for _, refund := range refunds {
+		accountIds = append(accountIds, refund.AccountId)
+		categoryIds = append(categoryIds, refund.CategoryId)
+	}
+
+	accountMap, err := a.accounts.GetAccountsByAccountIds(c, user.Uid, utils.ToUniqueInt64Slice(accountIds))
+
+	if err != nil {
+		return nil, err
+	}
+
+	categoryMap, err := a.transactionCategories.GetCategoriesByCategoryIds(c, user.Uid, utils.ToUniqueInt64Slice(categoryIds))
+
+	if err != nil {
+		return nil, err
+	}
+
+	result := make(models.TransactionInfoResponseSlice, len(refunds))
+
+	for i := 0; i < len(refunds); i++ {
+		refund := refunds[i]
+		editable := refund.IsEditable(user, clientTimezone, accountMap[refund.AccountId], nil)
+		result[i] = refund.ToTransactionInfoResponse(nil, editable)
+
+		if !trimAccount {
+			if sourceAccount := accountMap[refund.AccountId]; sourceAccount != nil {
+				result[i].SourceAccount = sourceAccount.ToAccountInfoResponse()
+			}
+		}
+
+		if !trimCategory {
+			if category := categoryMap[refund.CategoryId]; category != nil {
+				result[i].Category = category.ToTransactionCategoryInfoResponse()
+			}
+		}
+	}
+
+	return result, nil
 }
 
 // TransactionCreateHandler saves a new transaction by request parameters for current user
@@ -1331,11 +1545,53 @@ func (a *TransactionsApi) TransactionCreateHandler(c *core.WebContext) (any, *er
 
 	transaction := a.createNewTransactionModel(uid, &transactionCreateReq, c.ClientIP())
 
-	allUsedAccounts, err := a.getTransactionUsedAccounts(c, uid, []*models.Transaction{transaction})
+	var refundOriginalTransaction *models.Transaction
+	usedTransactions := []*models.Transaction{transaction}
+
+	if transactionCreateReq.OriginalTransactionId > 0 {
+		if transaction.Type != models.TRANSACTION_DB_TYPE_INCOME {
+			log.Warnf(c, "[transactions.TransactionCreateHandler] refund transaction must be income transaction")
+			return nil, errs.ErrTransactionTypeInvalid
+		}
+
+		transaction.OriginalTransactionId = transactionCreateReq.OriginalTransactionId
+		refundOriginalTransaction, err = a.transactions.GetTransactionByTransactionId(c, uid, transaction.OriginalTransactionId)
+
+		if err != nil || refundOriginalTransaction.Type != models.TRANSACTION_DB_TYPE_EXPENSE || refundOriginalTransaction.IsRefundTransaction() {
+			log.Warnf(c, "[transactions.TransactionCreateHandler] original transaction \"id:%d\" of refund transaction is invalid for user \"uid:%d\"", transaction.OriginalTransactionId, uid)
+			return nil, errs.ErrRefundOriginalTransactionInvalid
+		}
+
+		usedTransactions = append(usedTransactions, refundOriginalTransaction)
+	}
+
+	allUsedAccounts, err := a.getTransactionUsedAccounts(c, uid, usedTransactions)
 
 	if err != nil {
 		log.Errorf(c, "[transactions.TransactionCreateHandler] failed to get transaction used accounts for user \"uid:%d\", because %s", uid, err.Error())
 		return nil, errs.Or(err, errs.ErrOperationFailed)
+	}
+
+	if refundOriginalTransaction != nil {
+		otherRefunds, err := a.getTransactionRefundsMap(c, uid, []*models.Transaction{refundOriginalTransaction})
+
+		if err != nil {
+			log.Errorf(c, "[transactions.TransactionCreateHandler] failed to get refund transactions for user \"uid:%d\", because %s", uid, err.Error())
+			return nil, errs.Or(err, errs.ErrOperationFailed)
+		}
+
+		err = a.transactions.ValidateRefundTransaction(
+			refundOriginalTransaction,
+			getAccountCurrency(allUsedAccounts[refundOriginalTransaction.AccountId]),
+			otherRefunds[refundOriginalTransaction.TransactionId],
+			transaction,
+			getAccountCurrency(allUsedAccounts[transaction.AccountId]),
+		)
+
+		if err != nil {
+			log.Warnf(c, "[transactions.TransactionCreateHandler] refund transaction is invalid for user \"uid:%d\", because %s", uid, err.Error())
+			return nil, errs.Or(err, errs.ErrOperationFailed)
+		}
 	}
 
 	transactionEditable := user.CanEditTransactionByTransactionTime(transaction.TransactionTime, clientTimezone, allUsedAccounts[transaction.AccountId], allUsedAccounts[transaction.RelatedAccountId])
@@ -1579,6 +1835,14 @@ func (a *TransactionsApi) TransactionModifyHandler(c *core.WebContext) (any, *er
 
 	if !transactionEditable || !newTransactionEditable {
 		return nil, errs.ErrCannotModifyTransactionWithThisTransactionTime
+	}
+
+	// keep the refund relationship, the original transaction id cannot be changed by modification
+	newTransaction.OriginalTransactionId = transaction.OriginalTransactionId
+
+	if err := a.validateTransactionRefundChange(c, uid, transaction, newTransaction, allUsedAccounts); err != nil {
+		log.Warnf(c, "[transactions.TransactionModifyHandler] refund relationship of transaction \"id:%d\" is invalid for user \"uid:%d\", because %s", transactionModifyReq.Id, uid, err.Error())
+		return nil, errs.Or(err, errs.ErrOperationFailed)
 	}
 
 	var addTransactionTagIds []int64
@@ -3370,6 +3634,12 @@ func (a *TransactionsApi) getTransactionResponseListResult(c *core.WebContext, u
 	}
 
 	result := make(models.TransactionInfoResponseSlice, len(transactions))
+	refundsMap, err := a.getTransactionRefundsMap(c, user.Uid, transactions)
+
+	if err != nil {
+		log.Errorf(c, "[transactions.getTransactionResponseListResult] failed to get refund transactions for user \"uid:%d\", because %s", user.Uid, err.Error())
+		return nil, errs.Or(err, errs.ErrOperationFailed)
+	}
 
 	for i := 0; i < len(transactions); i++ {
 		transaction := transactions[i]
@@ -3381,6 +3651,10 @@ func (a *TransactionsApi) getTransactionResponseListResult(c *core.WebContext, u
 		transactionEditable := transaction.IsEditable(user, clientTimezone, allAccounts[transaction.AccountId], allAccounts[transaction.RelatedAccountId])
 		transactionTagIds := allTransactionTagIds[transaction.TransactionId]
 		result[i] = transaction.ToTransactionInfoResponse(transactionTagIds, transactionEditable)
+
+		if refunds := refundsMap[transaction.TransactionId]; len(refunds) > 0 {
+			result[i].RefundedAmount = a.transactions.GetTotalRefundedAmount(refunds)
+		}
 
 		if !trimAccount {
 			if sourceAccount := allAccounts[transaction.AccountId]; sourceAccount != nil {

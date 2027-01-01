@@ -332,3 +332,33 @@ func TestTransactionAmountsResponseItemAmountInfoSliceLess(t *testing.T) {
 	assert.Equal(t, "EUR", amountInfoSlice[1].Currency)
 	assert.Equal(t, "USD", amountInfoSlice[2].Currency)
 }
+
+func TestTransactionToTransactionInfoResponse_RefundFields(t *testing.T) {
+	refundTransaction := &Transaction{
+		TransactionId:         2,
+		Type:                  TRANSACTION_DB_TYPE_INCOME,
+		CategoryId:            3,
+		TransactionTime:       1700000000000,
+		AccountId:             4,
+		Amount:                5000,
+		OriginalTransactionId: 1,
+	}
+
+	assert.True(t, refundTransaction.IsRefundTransaction())
+
+	refundResp := refundTransaction.ToTransactionInfoResponse([]int64{}, true)
+	assert.Equal(t, "1", refundResp.OriginalTransactionId)
+	assert.Nil(t, refundResp.Refunds)
+	assert.Equal(t, int64(0), refundResp.RefundedAmount)
+
+	normalTransaction := &Transaction{
+		TransactionId:   1,
+		Type:            TRANSACTION_DB_TYPE_EXPENSE,
+		TransactionTime: 1700000000000,
+		AccountId:       4,
+		Amount:          5000,
+	}
+
+	assert.False(t, normalTransaction.IsRefundTransaction())
+	assert.Equal(t, "", normalTransaction.ToTransactionInfoResponse([]int64{}, true).OriginalTransactionId)
+}
