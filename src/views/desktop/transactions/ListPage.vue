@@ -388,6 +388,7 @@
                                         </v-list>
                                     </v-menu>
                                 </th>
+                                <th class="transaction-table-column-balance text-no-wrap">{{ tt('Balance') }}</th>
                                 <th class="transaction-table-column-account text-no-wrap">
                                     <v-menu ref="accountFilterMenu" class="transaction-account-menu"
                                             eager location="bottom" max-height="500"
@@ -529,7 +530,7 @@
 
                             <tbody v-if="loading && (!transactions || !transactions.length || transactions.length < 1)">
                             <tr :key="itemIdx" v-for="itemIdx in skeletonData">
-                                <td class="px-0" :colspan="showTagInTransactionListPage ? 6 : 5">
+                                <td class="px-0" :colspan="showTagInTransactionListPage ? 7 : 6">
                                     <v-skeleton-loader type="text" :loading="true"></v-skeleton-loader>
                                 </td>
                             </tr>
@@ -537,7 +538,7 @@
 
                             <tbody v-if="!loading && (!transactions || !transactions.length || transactions.length < 1)">
                             <tr>
-                                <td :colspan="showTagInTransactionListPage ? 6 : 5">{{ tt('No transaction data') }}</td>
+                                <td :colspan="showTagInTransactionListPage ? 7 : 6">{{ tt('No transaction data') }}</td>
                             </tr>
                             </tbody>
 
@@ -546,7 +547,7 @@
                                    v-for="(transaction, idx) in transactions">
                                 <tr class="transaction-list-row-date no-hover text-body-small"
                                     v-if="pageType === TransactionListPageType.List.type && (idx === 0 || (idx > 0 && (transaction.gregorianCalendarYearDashMonthDashDay !== transactions[idx - 1]!.gregorianCalendarYearDashMonthDashDay)))">
-                                    <td :colspan="showTagInTransactionListPage ? 6 : 5" class="font-weight-bold">
+                                    <td :colspan="showTagInTransactionListPage ? 7 : 6" class="font-weight-bold">
                                         <div class="d-flex align-center">
                                             <span>{{ getDisplayLongDate(transaction) }}</span>
                                             <v-chip class="ms-1" color="default" size="x-small"
@@ -596,6 +597,9 @@
                                                 {{ getDisplayAmount(transaction, true) }}
                                             </v-tooltip>
                                         </div>
+                                    </td>
+                                    <td class="transaction-table-column-balance text-no-wrap text-medium-emphasis">
+                                        {{ getDisplayAccountBalance(transaction) }}
                                     </td>
                                     <td class="transaction-table-column-account">
                                         <div class="d-flex align-center">
@@ -919,6 +923,7 @@ const {
     getDisplayTimeInDefaultTimezone,
     getDisplayAmount,
     getDisplayAmountCurrency,
+    getDisplayAccountBalance,
     getTransactionTypeName,
     getTransactionPictureUrl
 } = useTransactionListPageBase();
@@ -1946,6 +1951,11 @@ init(props);
 
     .transaction-table-column-amount {
         min-width: 120px;
+    }
+
+    .transaction-table-column-balance {
+        min-width: 120px;
+        font-variant-numeric: tabular-nums;
     }
 
     .transaction-table-column-account {

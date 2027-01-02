@@ -301,10 +301,15 @@ export const useTransactionsStore = defineStore('transactions', () => {
                 if (transaction.id === currentTransaction.id) {
                     fillTransactionObject(currentTransaction);
 
+                    // The account balance after each transaction depends on all previous transactions of the same account,
+                    // so editing a transaction in place cannot refresh the running balances shown in the list
+                    if (!transactionListStateInvalid.value) {
+                        transactionListStateInvalid.value = true;
+                    }
+
                     if (transactionYear !== transactionMonthList.year ||
                         transactionMonth !== transactionMonthList.month ||
                         currentTransaction.gregorianCalendarDayOfMonth !== transaction.gregorianCalendarDayOfMonth) {
-                        transactionListStateInvalid.value = true;
                         return;
                     }
 
@@ -332,6 +337,12 @@ export const useTransactionsStore = defineStore('transactions', () => {
     }
 
     function removeTransactionFromTransactionList({ currentTransaction, defaultCurrency }: { currentTransaction: TransactionInfoResponse, defaultCurrency: string }): void {
+        // The account balance after each transaction depends on all previous transactions of the same account,
+        // so removing a transaction in place cannot refresh the running balances shown in the list
+        if (!transactionListStateInvalid.value) {
+            transactionListStateInvalid.value = true;
+        }
+
         for (const [transactionMonthList, monthIndex] of itemAndIndex(transactions.value)) {
             if (!transactionMonthList.items ||
                 transactionMonthList.items[0]!.time < currentTransaction.time ||
@@ -993,7 +1004,8 @@ export const useTransactionsStore = defineStore('transactions', () => {
                 tagFilter: transactionsFilter.value.tagFilter,
                 amountFilter: transactionsFilter.value.amountFilter,
                 keyword: transactionsFilter.value.keyword,
-                matchMode: transactionsFilter.value.matchMode
+                matchMode: transactionsFilter.value.matchMode,
+                withAccountBalance: true
             }).then(response => {
                 const data = response.data;
 
@@ -1075,7 +1087,8 @@ export const useTransactionsStore = defineStore('transactions', () => {
                 keyword: transactionsFilter.value.keyword,
                 matchMode: transactionsFilter.value.matchMode,
                 mustHavePictures: !!mustHavePictures,
-                withPictures: !!withPictures
+                withPictures: !!withPictures,
+                withAccountBalance: true
             }).then(response => {
                 const data = response.data;
 

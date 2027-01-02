@@ -1,14 +1,17 @@
 package services
 
 import (
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 
 	"github.com/mayswind/ezbookkeeping/pkg/core"
+	"github.com/mayswind/ezbookkeeping/pkg/datastore"
 	"github.com/mayswind/ezbookkeeping/pkg/errs"
 	"github.com/mayswind/ezbookkeeping/pkg/models"
+	"github.com/mayswind/ezbookkeeping/pkg/settings"
 	"github.com/mayswind/ezbookkeeping/pkg/utils"
 )
 
@@ -1679,4 +1682,84 @@ func newRefundTransactions(originalTransaction *models.Transaction, amounts ...i
 	}
 
 	return refunds
+}
+
+func setupSQLiteTransactionService(t *testing.T) (*TransactionService, func()) {
+	t.Helper()
+
+	oldContainer := datastore.Container
+	datastore.Container = &datastore.DataStoreContainer{}
+
+	config := &settings.Config{
+		DatabaseConfig: &settings.DatabaseConfig{
+			DatabaseType:          settings.Sqlite3DbType,
+			DatabasePath:          filepath.Join(t.TempDir(), "transaction_balance_test.db"),
+			MaxIdleConnection:     1,
+			MaxOpenConnection:     1,
+			ConnectionMaxLifeTime: 60,
+		},
+	}
+
+	if err := datastore.InitializeDataStore(config); err != nil {
+		datastore.Container = oldContainer
+		t.Fatalf("failed to initialize sqlite database: %v", err)
+	}
+
+	if err := datastore.Container.UserDataStore.SyncStructs(new(models.Transaction)); err != nil {
+		datastore.Container = oldContainer
+		t.Fatalf("failed to sync transaction table: %v", err)
+	}
+
+	service := &TransactionService{
+		ServiceUsingDB: NewServiceUsingDB(datastore.Container),
+	}
+
+	return service, func() {
+		datastore.Container = oldContainer
+	}
+}
+
+func TestGetAccountClosingBalancesAtTimes(t *testing.T) {
+	service, cleanup := setupSQLiteTransactionService(t)
+	defer cleanup()
+
+	c := core.NewNullContext()
+	db := service.UserDataDB(1)
+
+	fixtures := []*models.Transaction{
+		{TransactionId: 1, Uid: 1, Type: models.TRANSACTION_DB_TYPE_MODIFY_BALANCE, AccountId: 101, TransactionTime: 1000, Amount: 100000, RelatedAccountId: 101, RelatedAccountAmount: 100000},
+		{TransactionId: 2, Uid: 1, Type: models.TRANSACTION_DB_TYPE_INCOME, AccountId: 101, TransactionTime: 2000, Amount: 50000},
+		{TransactionId: 3, Uid: 1, Type: models.TRANSACTION_DB_TYPE_EXPENSE, AccountId: 101, TransactionTime: 3000, Amount: 20000},
+		{TransactionId: 4, Uid: 1, Type: models.TRANSACTION_DB_TYPE_TRANSFER_OUT, AccountId: 101, TransactionTime: 4000, Amount: 30000, RelatedAccountId: 102, RelatedAccountAmount: 12345},
+		{TransactionId: 5, Uid: 1, Type: models.TRANSACTION_DB_TYPE_TRANSFER_IN, AccountId: 102, TransactionTime: 4001, Amount: 12345, RelatedAccountId: 101, RelatedAccountAmount: 30000},
+		{TransactionId: 6, Uid: 1, Type: models.TRANSACTION_DB_TYPE_EXPENSE, AccountId: 101, TransactionTime: 5000, Amount: 10000},
+		{TransactionId: 7, Uid: 1, Type: models.TRANSACTION_DB_TYPE_EXPENSE, AccountId: 101, TransactionTime: 3500, Amount: 999999, Deleted: true},
+		{TransactionId: 8, Uid: 2, Type: models.TRANSACTION_DB_TYPE_EXPENSE, AccountId: 101, TransactionTime: 2500, Amount: 888888},
+	}
+
+	for _, fixture := range fixtures {
+		_, err := db.NewSession(c).Insert(fixture)
+		assert.Nil(t, err)
+	}
+
+	actualValue, err := service.GetAccountClosingBalancesAtTimes(c, 1, map[int64][]int64{
+		101: {5000, 3000, 4000, 4000},
+		102: {4001},
+	})
+	assert.Nil(t, err)
+	assert.Equal(t, "130000", actualValue[101][3000].String())
+	assert.Equal(t, "100000", actualValue[101][4000].String())
+	assert.Equal(t, "90000", actualValue[101][5000].String())
+	assert.Equal(t, "12345", actualValue[102][4001].String())
+
+	missingValue, err := service.GetAccountClosingBalancesAtTimes(c, 1, map[int64][]int64{
+		101: {9999},
+	})
+	assert.Nil(t, err)
+	assert.Nil(t, missingValue[101][9999])
+
+	_, err = service.GetAccountClosingBalancesAtTimes(c, 0, map[int64][]int64{
+		101: {5000},
+	})
+	assert.EqualError(t, err, errs.ErrUserIdInvalid.Message)
 }

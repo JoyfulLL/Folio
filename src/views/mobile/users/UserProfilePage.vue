@@ -737,8 +737,8 @@ const dailyReportSigningSecretSet = computed<boolean>(() => !!dailyReportSaved.v
 const dailyReportWebhookUrlHint = computed<string>(() => {
     const saved = dailyReportSaved.value;
 
-    if (saved && saved.webhookUrlSet && saved.webhookUrlMasked) {
-        return saved.webhookUrlMasked;
+    if (saved && saved.webhookUrlSet) {
+        return saved.webhookUrlMasked || '****';
     }
 
     return tt('Not set');

@@ -275,6 +275,9 @@
                                                      :class="{ 'text-expense': transaction.type === TransactionType.Expense, 'text-income': transaction.type === TransactionType.Income }">
                                                     <span>{{ getDisplayAmount(transaction) }}</span>
                                                 </div>
+                                                <div class="transaction-balance" v-if="getDisplayAccountBalance(transaction)">
+                                                    {{ tt('Balance') }} {{ getDisplayAccountBalance(transaction) }}
+                                                </div>
                                             </div>
                                         </div>
                                         <div class="item-text">
@@ -792,6 +795,7 @@ const {
     getDisplayLongYearMonth,
     getDisplayTimezone,
     getDisplayAmount,
+    getDisplayAccountBalance,
     getTransactionTypeName,
     getTransactionPictureUrl
 } = useTransactionListPageBase();
@@ -1533,7 +1537,10 @@ function remove(transaction: Transaction | null, confirm: boolean): void {
         transaction: transaction,
         defaultCurrency: selectedAccountDefaultCurrency.value,
         beforeResolve: (done) => {
-            onSwipeoutDeleted(getTransactionDomId(transaction), done);
+            onSwipeoutDeleted(getTransactionDomId(transaction), () => {
+                done();
+                reload();
+            });
         }
     }).then(() => {
         hideLoading();
@@ -1895,6 +1902,15 @@ html[dir="rtl"] .list.transaction-info-list li.transaction-info .transaction-foo
     color: var(--f7-list-item-after-text-color);
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+.list.transaction-info-list li.transaction-info .transaction-balance {
+    margin-top: 2px;
+    font-size: var(--ebk-smaller-font-size);
+    color: var(--f7-list-item-footer-text-color);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    text-align: end;
 }
 
 .list.transaction-info-list li.transaction-info .transaction-info .item-after {

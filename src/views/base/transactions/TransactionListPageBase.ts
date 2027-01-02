@@ -47,6 +47,9 @@ import {
 import {
     categoryTypeToTransactionType
 } from '@/lib/category.ts';
+import {
+    getTransactionBalanceAccountSide
+} from '@/lib/transaction.ts';
 
 export interface TransactionListDisplayTotalAmount {
     incomeIsZero: boolean;
@@ -506,6 +509,21 @@ export function useTransactionListPageBase() {
         return userDefaultCurrency.value;
     }
 
+    function getDisplayAccountBalance(transaction: Transaction): string {
+        const accountSide = getTransactionBalanceAccountSide(transaction, queryAllFilterAccountIds.value, queryAllFilterAccountIdsCount.value);
+        const balance = accountSide === 'destination' ? transaction.destinationAccountBalance : transaction.sourceAccountBalance;
+        const account = accountSide === 'destination' ? transaction.destinationAccount : transaction.sourceAccount;
+
+        if (!balance || !account) {
+            return '';
+        }
+
+        const numericBalance = parseBigDecimal(balance);
+        const hideAmount = transaction.hideAmount || !settingsStore.appSettings.showAccountBalance;
+
+        return formatAmount(account.isLiability ? numericBalance.negate() : numericBalance, hideAmount, account.currency);
+    }
+
     function getTransactionTypeName(type: number | null, defaultName: string): string {
         switch (type){
             case TransactionType.ModifyBalance:
@@ -587,6 +605,7 @@ export function useTransactionListPageBase() {
         getDisplayTimeInDefaultTimezone,
         getDisplayAmount,
         getDisplayAmountCurrency,
+        getDisplayAccountBalance,
         getTransactionTypeName,
         getTransactionPictureUrl
     };

@@ -20,6 +20,22 @@ import (
 
 const pageCountForLoadTransactionAmounts = 1000
 
+// transactionAccountBalanceChangeSqlExpr returns the balance change of the transaction account caused by a transaction,
+// it should keep consistent with models.Transaction.GetAccountBalanceChange
+var transactionAccountBalanceChangeSqlExpr = fmt.Sprintf(
+	"CASE type WHEN %d THEN related_account_amount WHEN %d THEN amount WHEN %d THEN -amount WHEN %d THEN -amount WHEN %d THEN amount ELSE 0 END",
+	models.TRANSACTION_DB_TYPE_MODIFY_BALANCE,
+	models.TRANSACTION_DB_TYPE_INCOME,
+	models.TRANSACTION_DB_TYPE_EXPENSE,
+	models.TRANSACTION_DB_TYPE_TRANSFER_OUT,
+	models.TRANSACTION_DB_TYPE_TRANSFER_IN,
+)
+
+// transactionAccountBalanceSum represents the scanned result of account balance sum
+type transactionAccountBalanceSum struct {
+	Balance int64 `xorm:"balance"`
+}
+
 // TransactionService represents transaction service
 type TransactionService struct {
 	ServiceUsingDB
@@ -190,6 +206,84 @@ func (s *TransactionService) GetAllTransactionsInOneAccountWithAccountBalanceByM
 	}
 
 	return allTransactionsAndAccountBalance, totalInflows, totalOutflows, openingBalance, new(big.Int).Set(accumulatedBalance), nil
+}
+
+// GetAccountClosingBalancesAtTimes returns the closing balance of each specified account after the transaction at each given transaction time
+func (s *TransactionService) GetAccountClosingBalancesAtTimes(c core.Context, uid int64, accountTransactionTimes map[int64][]int64) (map[int64]map[int64]*big.Int, error) {
+	if uid <= 0 {
+		return nil, errs.ErrUserIdInvalid
+	}
+
+	allClosingBalances := make(map[int64]map[int64]*big.Int, len(accountTransactionTimes))
+
+	for accountId, transactionTimes := range accountTransactionTimes {
+		if len(transactionTimes) < 1 {
+			continue
+		}
+
+		times := utils.ToUniqueInt64Slice(transactionTimes)
+		utils.Int64Sort(times)
+
+		closingBalances, err := s.getAccountClosingBalancesAtTimes(c, uid, accountId, times)
+
+		if err != nil {
+			return nil, err
+		}
+
+		allClosingBalances[accountId] = closingBalances
+	}
+
+	return allClosingBalances, nil
+}
+
+func (s *TransactionService) getAccountClosingBalancesAtTimes(c core.Context, uid int64, accountId int64, sortedTransactionTimes []int64) (map[int64]*big.Int, error) {
+	earliestTransactionTime := sortedTransactionTimes[0]
+	latestTransactionTime := sortedTransactionTimes[len(sortedTransactionTimes)-1]
+
+	openingBalances := make([]*transactionAccountBalanceSum, 0, 1)
+	err := s.UserDataDB(uid).NewSession(c).Table(&models.Transaction{}).
+		Select("COALESCE(SUM("+transactionAccountBalanceChangeSqlExpr+"), 0) AS balance").
+		Where("uid=? AND deleted=? AND account_id=? AND transaction_time<?", uid, false, accountId, earliestTransactionTime).
+		Find(&openingBalances)
+
+	if err != nil {
+		return nil, err
+	}
+
+	accumulatedBalance := big.NewInt(0)
+
+	if len(openingBalances) > 0 {
+		accumulatedBalance.SetInt64(openingBalances[0].Balance)
+	}
+
+	transactions := make([]*models.Transaction, 0)
+	err = s.UserDataDB(uid).NewSession(c).
+		Select("transaction_time, type, amount, related_account_amount").
+		Where("uid=? AND deleted=? AND account_id=? AND transaction_time>=? AND transaction_time<=?", uid, false, accountId, earliestTransactionTime, latestTransactionTime).
+		OrderBy("transaction_time asc").
+		Find(&transactions)
+
+	if err != nil {
+		return nil, err
+	}
+
+	closingBalances := make(map[int64]*big.Int, len(sortedTransactionTimes))
+	transactionTimeIndex := 0
+
+	for _, transaction := range transactions {
+		accumulatedBalance.Add(accumulatedBalance, big.NewInt(transaction.GetAccountBalanceChange()))
+
+		for transactionTimeIndex < len(sortedTransactionTimes) && sortedTransactionTimes[transactionTimeIndex] < transaction.TransactionTime {
+			transactionTimeIndex++
+		}
+
+		if transactionTimeIndex < len(sortedTransactionTimes) && sortedTransactionTimes[transactionTimeIndex] == transaction.TransactionTime {
+			closingBalances[transaction.TransactionTime] = new(big.Int).Set(accumulatedBalance)
+			transactionTimeIndex++
+		}
+	}
+
+	return closingBalances, nil
 }
 
 // GetAllAccountsDailyOpeningAndClosingBalance returns daily opening and closing balance of all accounts within time range

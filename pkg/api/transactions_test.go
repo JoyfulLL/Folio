@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/url"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -10,7 +11,9 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/mayswind/ezbookkeeping/pkg/core"
+	"github.com/mayswind/ezbookkeeping/pkg/datastore"
 	"github.com/mayswind/ezbookkeeping/pkg/models"
+	"github.com/mayswind/ezbookkeeping/pkg/services"
 	"github.com/mayswind/ezbookkeeping/pkg/settings"
 )
 
@@ -80,4 +83,83 @@ func TestTransactionsApiGetTransactionResponseListResult_APIToken(t *testing.T) 
 	assert.Equal(t, nil, err)
 	assert.Equal(t, 1, len(actualValue))
 	assert.Equal(t, expectedValue, actualValue[0].Pictures)
+}
+
+func setupSQLiteTransactionsApi(t *testing.T) (*TransactionsApi, func()) {
+	t.Helper()
+
+	oldContainer := datastore.Container
+	datastore.Container = &datastore.DataStoreContainer{}
+
+	config := &settings.Config{
+		DatabaseConfig: &settings.DatabaseConfig{
+			DatabaseType:          settings.Sqlite3DbType,
+			DatabasePath:          filepath.Join(t.TempDir(), "transaction_api_test.db"),
+			MaxIdleConnection:     1,
+			MaxOpenConnection:     1,
+			ConnectionMaxLifeTime: 60,
+		},
+	}
+
+	if err := datastore.InitializeDataStore(config); err != nil {
+		datastore.Container = oldContainer
+		t.Fatalf("failed to initialize sqlite database: %v", err)
+	}
+
+	if err := datastore.Container.UserDataStore.SyncStructs(new(models.Transaction)); err != nil {
+		datastore.Container = oldContainer
+		t.Fatalf("failed to sync transaction table: %v", err)
+	}
+
+	api := &TransactionsApi{
+		transactions: &services.TransactionService{
+			ServiceUsingDB: services.NewServiceUsingDB(datastore.Container),
+		},
+	}
+
+	return api, func() {
+		datastore.Container = oldContainer
+	}
+}
+
+func TestTransactionsApiAttachTransactionAccountBalances(t *testing.T) {
+	api, cleanup := setupSQLiteTransactionsApi(t)
+	defer cleanup()
+
+	c := core.WrapWebContext(&gin.Context{}, nil)
+	db := datastore.Container.UserDataStore.Choose(1)
+
+	fixtures := []*models.Transaction{
+		{TransactionId: 1, Uid: 1, Type: models.TRANSACTION_DB_TYPE_INCOME, AccountId: 101, TransactionTime: 1000, Amount: 50000},
+		{TransactionId: 2, Uid: 1, Type: models.TRANSACTION_DB_TYPE_TRANSFER_OUT, AccountId: 101, TransactionTime: 2000, Amount: 30000, RelatedAccountId: 102, RelatedAccountAmount: 12345},
+		{TransactionId: 3, Uid: 1, Type: models.TRANSACTION_DB_TYPE_TRANSFER_IN, AccountId: 102, TransactionTime: 2001, Amount: 12345, RelatedAccountId: 101, RelatedAccountAmount: 30000},
+		{TransactionId: 4, Uid: 1, Type: models.TRANSACTION_DB_TYPE_EXPENSE, AccountId: 102, TransactionTime: 3000, Amount: 345},
+	}
+
+	for _, fixture := range fixtures {
+		_, err := db.NewSession(c).Insert(fixture)
+		assert.Nil(t, err)
+	}
+
+	transferItem := &models.TransactionInfoResponse{
+		Id:                   2,
+		TimeSequenceId:       2000,
+		Type:                 models.TRANSACTION_TYPE_TRANSFER,
+		SourceAccountId:      101,
+		DestinationAccountId: 102,
+	}
+	expenseItem := &models.TransactionInfoResponse{
+		Id:              4,
+		TimeSequenceId:  3000,
+		Type:            models.TRANSACTION_TYPE_EXPENSE,
+		SourceAccountId: 102,
+	}
+
+	items := models.TransactionInfoResponseSlice{transferItem, expenseItem}
+	api.attachTransactionAccountBalances(c, 1, items)
+
+	assert.Equal(t, "20000", transferItem.SourceAccountBalance)
+	assert.Equal(t, "12345", transferItem.DestinationAccountBalance)
+	assert.Equal(t, "12000", expenseItem.SourceAccountBalance)
+	assert.Equal(t, "", expenseItem.DestinationAccountBalance)
 }

@@ -32,6 +32,23 @@ export interface SetTransactionOptions {
     comment?: string;
 }
 
+export type TransactionBalanceAccountSide = 'source' | 'destination';
+
+export function getTransactionBalanceAccountSide(transaction: Transaction, selectedAccountIds: Record<string, boolean>, selectedAccountCount: number): TransactionBalanceAccountSide {
+    if (transaction.type !== TransactionType.Transfer || !transaction.sourceAccount || !transaction.destinationAccount) {
+        return 'source';
+    }
+
+    if (transaction.sourceAccount.id === transaction.destinationAccount.id || selectedAccountCount < 1) {
+        return 'source';
+    }
+
+    const sourceSelected = !!selectedAccountIds[transaction.sourceAccount.id] || !!selectedAccountIds[transaction.sourceAccount.parentId];
+    const destinationSelected = !!selectedAccountIds[transaction.destinationAccount.id] || !!selectedAccountIds[transaction.destinationAccount.parentId];
+
+    return destinationSelected && !sourceSelected ? 'destination' : 'source';
+}
+
 export function* allTransactionPictures(transactions: Transaction[]): Iterable<[Transaction, TransactionPictureInfoBasicResponse]> {
     for (const transaction of transactions) {
         if (transaction.pictures) {

@@ -212,6 +212,10 @@ func (a *TransactionsApi) TransactionListHandler(c *core.WebContext) (any, *errs
 		return nil, errs.Or(err, errs.ErrOperationFailed)
 	}
 
+	if transactionListReq.WithAccountBalance {
+		a.attachTransactionAccountBalances(c, uid, transactionResult)
+	}
+
 	transactionResps := &models.TransactionInfoPageWrapperResponse{
 		Items: transactionResult,
 	}
@@ -301,6 +305,10 @@ func (a *TransactionsApi) TransactionMonthListHandler(c *core.WebContext) (any, 
 	if err != nil {
 		log.Errorf(c, "[transactions.TransactionMonthListHandler] failed to assemble transaction result for user \"uid:%d\", because %s", uid, err.Error())
 		return nil, errs.Or(err, errs.ErrOperationFailed)
+	}
+
+	if transactionListReq.WithAccountBalance {
+		a.attachTransactionAccountBalances(c, uid, transactionResult)
 	}
 
 	transactionResps := &models.TransactionInfoPageWrapperResponse2{
@@ -3688,6 +3696,47 @@ func (a *TransactionsApi) getTransactionResponseListResult(c *core.WebContext, u
 	sort.Sort(result)
 
 	return result, nil
+}
+
+func (a *TransactionsApi) attachTransactionAccountBalances(c *core.WebContext, uid int64, transactions models.TransactionInfoResponseSlice) {
+	if len(transactions) < 1 {
+		return
+	}
+
+	accountTransactionTimes := make(map[int64][]int64, len(transactions))
+
+	for _, transaction := range transactions {
+		if transaction.SourceAccountId > 0 {
+			accountTransactionTimes[transaction.SourceAccountId] = append(accountTransactionTimes[transaction.SourceAccountId], transaction.TimeSequenceId)
+		}
+
+		if transaction.Type == models.TRANSACTION_TYPE_TRANSFER && transaction.DestinationAccountId > 0 {
+			accountTransactionTimes[transaction.DestinationAccountId] = append(accountTransactionTimes[transaction.DestinationAccountId], transaction.TimeSequenceId+1)
+		}
+	}
+
+	closingBalances, err := a.transactions.GetAccountClosingBalancesAtTimes(c, uid, accountTransactionTimes)
+
+	if err != nil {
+		log.Errorf(c, "[transactions.attachTransactionAccountBalances] failed to get account closing balances for user \"uid:%d\", because %s", uid, err.Error())
+		return
+	}
+
+	for _, transaction := range transactions {
+		if balances := closingBalances[transaction.SourceAccountId]; balances != nil {
+			if balance := balances[transaction.TimeSequenceId]; balance != nil {
+				transaction.SourceAccountBalance = balance.String()
+			}
+		}
+
+		if transaction.Type == models.TRANSACTION_TYPE_TRANSFER && transaction.DestinationAccountId > 0 {
+			if balances := closingBalances[transaction.DestinationAccountId]; balances != nil {
+				if balance := balances[transaction.TimeSequenceId+1]; balance != nil {
+					transaction.DestinationAccountBalance = balance.String()
+				}
+			}
+		}
+	}
 }
 
 func (a *TransactionsApi) GetTransactionPictureToken(c *core.WebContext, uid int64) (string, error) {

@@ -6,6 +6,13 @@
 .v-tabs {
     .v-tab {
         border-radius: var(--ebk-radius-control);
+
+        /* Vuetify's hover/focus overlay and click ripple are square layers that
+           ignore the tab radius; inherit it so they match the pill shape */
+        .v-btn__overlay,
+        .v-ripple__container {
+            border-radius: inherit;
+        }
     }
 
     &.v-tabs-pill {

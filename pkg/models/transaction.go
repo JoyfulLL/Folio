@@ -150,6 +150,24 @@ type Transaction struct {
 	DeletedUnixTime       int64
 }
 
+// GetAccountBalanceChange returns the balance change of the transaction account caused by this transaction
+func (t *Transaction) GetAccountBalanceChange() int64 {
+	switch t.Type {
+	case TRANSACTION_DB_TYPE_MODIFY_BALANCE:
+		return t.RelatedAccountAmount
+	case TRANSACTION_DB_TYPE_INCOME:
+		return t.Amount
+	case TRANSACTION_DB_TYPE_EXPENSE:
+		return -t.Amount
+	case TRANSACTION_DB_TYPE_TRANSFER_OUT:
+		return -t.Amount
+	case TRANSACTION_DB_TYPE_TRANSFER_IN:
+		return t.Amount
+	default:
+		return 0
+	}
+}
+
 // TransactionWithAccountBalance represents a transaction item with account balance
 type TransactionWithAccountBalance struct {
 	*Transaction
@@ -245,41 +263,43 @@ type TransactionCountRequest struct {
 
 // TransactionListByMaxTimeRequest represents all parameters of transaction listing by max time request
 type TransactionListByMaxTimeRequest struct {
-	Type             TransactionType `form:"type" binding:"min=0,max=4"`
-	CategoryIds      string          `form:"category_ids"`
-	AccountIds       string          `form:"account_ids"`
-	TagFilter        string          `form:"tag_filter" binding:"validTagFilter"`
-	AmountFilter     string          `form:"amount_filter" binding:"validAmountFilter"`
-	Keyword          string          `form:"keyword"`
-	MatchMode        core.MatchMode  `form:"match_mode" binding:"min=0,max=1"`
-	MustHavePictures bool            `form:"must_have_pictures"`
-	MaxTime          int64           `form:"max_time" binding:"min=0"` // Transaction time sequence id
-	MinTime          int64           `form:"min_time" binding:"min=0"` // Transaction time sequence id
-	Page             int32           `form:"page" binding:"min=0"`
-	Count            int32           `form:"count" binding:"required,min=1,max=50"`
-	WithCount        bool            `form:"with_count"`
-	WithPictures     bool            `form:"with_pictures"`
-	TrimAccount      bool            `form:"trim_account"`
-	TrimCategory     bool            `form:"trim_category"`
-	TrimTag          bool            `form:"trim_tag"`
+	Type               TransactionType `form:"type" binding:"min=0,max=4"`
+	CategoryIds        string          `form:"category_ids"`
+	AccountIds         string          `form:"account_ids"`
+	TagFilter          string          `form:"tag_filter" binding:"validTagFilter"`
+	AmountFilter       string          `form:"amount_filter" binding:"validAmountFilter"`
+	Keyword            string          `form:"keyword"`
+	MatchMode          core.MatchMode  `form:"match_mode" binding:"min=0,max=1"`
+	MustHavePictures   bool            `form:"must_have_pictures"`
+	MaxTime            int64           `form:"max_time" binding:"min=0"` // Transaction time sequence id
+	MinTime            int64           `form:"min_time" binding:"min=0"` // Transaction time sequence id
+	Page               int32           `form:"page" binding:"min=0"`
+	Count              int32           `form:"count" binding:"required,min=1,max=50"`
+	WithCount          bool            `form:"with_count"`
+	WithPictures       bool            `form:"with_pictures"`
+	WithAccountBalance bool            `form:"with_account_balance"`
+	TrimAccount        bool            `form:"trim_account"`
+	TrimCategory       bool            `form:"trim_category"`
+	TrimTag            bool            `form:"trim_tag"`
 }
 
 // TransactionListInMonthByPageRequest represents all parameters of transaction listing by month request
 type TransactionListInMonthByPageRequest struct {
-	Year             int32           `form:"year" binding:"required,min=1"`
-	Month            int32           `form:"month" binding:"required,min=1"`
-	Type             TransactionType `form:"type" binding:"min=0,max=4"`
-	CategoryIds      string          `form:"category_ids"`
-	AccountIds       string          `form:"account_ids"`
-	TagFilter        string          `form:"tag_filter" binding:"validTagFilter"`
-	AmountFilter     string          `form:"amount_filter" binding:"validAmountFilter"`
-	Keyword          string          `form:"keyword"`
-	MatchMode        core.MatchMode  `form:"match_mode" binding:"min=0,max=1"`
-	MustHavePictures bool            `form:"must_have_pictures"`
-	WithPictures     bool            `form:"with_pictures"`
-	TrimAccount      bool            `form:"trim_account"`
-	TrimCategory     bool            `form:"trim_category"`
-	TrimTag          bool            `form:"trim_tag"`
+	Year               int32           `form:"year" binding:"required,min=1"`
+	Month              int32           `form:"month" binding:"required,min=1"`
+	Type               TransactionType `form:"type" binding:"min=0,max=4"`
+	CategoryIds        string          `form:"category_ids"`
+	AccountIds         string          `form:"account_ids"`
+	TagFilter          string          `form:"tag_filter" binding:"validTagFilter"`
+	AmountFilter       string          `form:"amount_filter" binding:"validAmountFilter"`
+	Keyword            string          `form:"keyword"`
+	MatchMode          core.MatchMode  `form:"match_mode" binding:"min=0,max=1"`
+	MustHavePictures   bool            `form:"must_have_pictures"`
+	WithPictures       bool            `form:"with_pictures"`
+	WithAccountBalance bool            `form:"with_account_balance"`
+	TrimAccount        bool            `form:"trim_account"`
+	TrimCategory       bool            `form:"trim_category"`
+	TrimTag            bool            `form:"trim_tag"`
 }
 
 // TransactionAllListRequest represents all parameters of all transaction listing request
@@ -428,26 +448,30 @@ type TransactionGeoLocationResponse struct {
 
 // TransactionInfoResponse represents a view-object of transaction
 type TransactionInfoResponse struct {
-	Id                   int64                                    `json:"id,string"`
-	TimeSequenceId       int64                                    `json:"timeSequenceId,string"`
-	Type                 TransactionType                          `json:"type"`
-	CategoryId           int64                                    `json:"categoryId,string"`
-	Category             *TransactionCategoryInfoResponse         `json:"category,omitempty"`
-	Time                 int64                                    `json:"time"`
-	UtcOffset            int16                                    `json:"utcOffset"`
-	SourceAccountId      int64                                    `json:"sourceAccountId,string"`
-	SourceAccount        *AccountInfoResponse                     `json:"sourceAccount,omitempty"`
-	DestinationAccountId int64                                    `json:"destinationAccountId,string,omitempty"`
-	DestinationAccount   *AccountInfoResponse                     `json:"destinationAccount,omitempty"`
-	SourceAmount         int64                                    `json:"sourceAmount"`
-	DestinationAmount    *int64                                   `json:"destinationAmount,omitempty"`
-	HideAmount           bool                                     `json:"hideAmount"`
-	TagIds               []string                                 `json:"tagIds"`
-	Tags                 []*TransactionTagInfoResponse            `json:"tags,omitempty"`
-	Pictures             TransactionPictureInfoBasicResponseSlice `json:"pictures,omitempty"`
-	Comment              string                                   `json:"comment"`
-	GeoLocation          *TransactionGeoLocationResponse          `json:"geoLocation,omitempty"`
-	Editable             bool                                     `json:"editable"`
+	Id                   int64                            `json:"id,string"`
+	TimeSequenceId       int64                            `json:"timeSequenceId,string"`
+	Type                 TransactionType                  `json:"type"`
+	CategoryId           int64                            `json:"categoryId,string"`
+	Category             *TransactionCategoryInfoResponse `json:"category,omitempty"`
+	Time                 int64                            `json:"time"`
+	UtcOffset            int16                            `json:"utcOffset"`
+	SourceAccountId      int64                            `json:"sourceAccountId,string"`
+	SourceAccount        *AccountInfoResponse             `json:"sourceAccount,omitempty"`
+	DestinationAccountId int64                            `json:"destinationAccountId,string,omitempty"`
+	DestinationAccount   *AccountInfoResponse             `json:"destinationAccount,omitempty"`
+	SourceAmount         int64                            `json:"sourceAmount"`
+	DestinationAmount    *int64                           `json:"destinationAmount,omitempty"`
+	// SourceAccountBalance is the closing balance of the source account after this transaction, only available when requested
+	SourceAccountBalance string `json:"sourceAccountBalance,omitempty"`
+	// DestinationAccountBalance is the closing balance of the destination account after this transaction, only available for transfer transactions when requested
+	DestinationAccountBalance string                                   `json:"destinationAccountBalance,omitempty"`
+	HideAmount                bool                                     `json:"hideAmount"`
+	TagIds                    []string                                 `json:"tagIds"`
+	Tags                      []*TransactionTagInfoResponse            `json:"tags,omitempty"`
+	Pictures                  TransactionPictureInfoBasicResponseSlice `json:"pictures,omitempty"`
+	Comment                   string                                   `json:"comment"`
+	GeoLocation               *TransactionGeoLocationResponse          `json:"geoLocation,omitempty"`
+	Editable                  bool                                     `json:"editable"`
 	// OriginalTransactionId is set only on refund transactions, it is the expense transaction id that this transaction refunds
 	OriginalTransactionId string `json:"originalTransactionId,omitempty"`
 	// OriginalTransaction is the original expense of a refund transaction, only available in transaction detail

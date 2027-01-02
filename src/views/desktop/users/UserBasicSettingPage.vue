@@ -36,8 +36,12 @@
                             <span v-if="!loading">{{ oldProfile.username }}</span>
                         </div>
                         <div class="d-flex text-body-large align-center" style="height: 40px;">
-                            <span v-if="!loading && emailVerified">{{ tt('Email address is verified') }}</span>
-                            <span v-if="!loading && !emailVerified">{{ tt('Email address is not verified') }}</span>
+                            <template v-if="!loading">
+                                <v-icon size="18" class="me-1" :color="emailVerified ? 'success' : 'error'"
+                                        :icon="emailVerified ? mdiCheckCircle : mdiCloseCircle" />
+                                <span v-if="emailVerified">{{ tt('Email address is verified') }}</span>
+                                <span v-else>{{ tt('Email address is not verified') }}</span>
+                            </template>
                             <v-btn class="ms-2 px-2" size="small" variant="text" :disabled="loading || resending"
                                    @click="resendVerifyEmail" v-if="isUserVerifyEmailEnabled() && !loading && !emailVerified">
                                 {{ tt('Resend Validation Email') }}
@@ -543,7 +547,7 @@
                                 autocomplete="off"
                                 :disabled="dailyReportLoading || dailyReportSaving || dailyReportTesting"
                                 :label="tt('Feishu Webhook')"
-                                :placeholder="tt('Not set')"
+                                :placeholder="dailyReportWebhookUrlHint"
                                 :hint="dailyReportWebhookUrlHint"
                                 persistent-hint
                                 v-model="dailyReport.webhookUrl"
@@ -648,7 +652,9 @@ import type { UserDailyReportSettingGetResponse } from '@/models/user_daily_repo
 
 import {
     mdiAccount,
-    mdiAccountEditOutline
+    mdiAccountEditOutline,
+    mdiCheckCircle,
+    mdiCloseCircle
 } from '@mdi/js';
 
 type ConfirmDialogType = InstanceType<typeof ConfirmDialog>;
@@ -744,8 +750,8 @@ const dailyReportSigningSecretSet = computed<boolean>(() => !!dailyReportSaved.v
 const dailyReportWebhookUrlHint = computed<string>(() => {
     const saved = dailyReportSaved.value;
 
-    if (saved && saved.webhookUrlSet && saved.webhookUrlMasked) {
-        return saved.webhookUrlMasked;
+    if (saved && saved.webhookUrlSet) {
+        return saved.webhookUrlMasked || '****';
     }
 
     return tt('Not set');

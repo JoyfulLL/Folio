@@ -362,3 +362,30 @@ func TestTransactionToTransactionInfoResponse_RefundFields(t *testing.T) {
 	assert.False(t, normalTransaction.IsRefundTransaction())
 	assert.Equal(t, "", normalTransaction.ToTransactionInfoResponse([]int64{}, true).OriginalTransactionId)
 }
+
+func TestTransactionGetAccountBalanceChange(t *testing.T) {
+	testCases := []struct {
+		name     string
+		txType   TransactionDbType
+		amount   int64
+		related  int64
+		expected int64
+	}{
+		{"modify balance", TRANSACTION_DB_TYPE_MODIFY_BALANCE, 500, 300, 300},
+		{"income", TRANSACTION_DB_TYPE_INCOME, 500, 0, 500},
+		{"expense", TRANSACTION_DB_TYPE_EXPENSE, 500, 0, -500},
+		{"transfer out", TRANSACTION_DB_TYPE_TRANSFER_OUT, 500, 0, -500},
+		{"transfer in", TRANSACTION_DB_TYPE_TRANSFER_IN, 500, 0, 500},
+		{"invalid type", TransactionDbType(255), 500, 0, 0},
+	}
+
+	for _, testCase := range testCases {
+		transaction := &Transaction{
+			Type:                 testCase.txType,
+			Amount:               testCase.amount,
+			RelatedAccountAmount: testCase.related,
+		}
+
+		assert.Equal(t, testCase.expected, transaction.GetAccountBalanceChange(), testCase.name)
+	}
+}

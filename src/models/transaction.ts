@@ -26,6 +26,8 @@ export class Transaction implements TransactionInfoResponse {
     public destinationAccountId: string;
     public sourceAmount: number;
     public destinationAmount: number;
+    public sourceAccountBalance: string = '';
+    public destinationAccountBalance: string = '';
     public hideAmount: boolean;
     public tagIds: string[];
     public comment: string;
@@ -355,6 +357,14 @@ export class Transaction implements TransactionInfoResponse {
             transaction.setDestinationAccount(Account.of(transactionResponse.destinationAccount));
         }
 
+        if (transactionResponse.sourceAccountBalance) {
+            transaction.sourceAccountBalance = transactionResponse.sourceAccountBalance;
+        }
+
+        if (transactionResponse.destinationAccountBalance) {
+            transaction.destinationAccountBalance = transactionResponse.destinationAccountBalance;
+        }
+
         if (transactionResponse.tags) {
             transaction.setTags(TransactionTag.ofMulti(transactionResponse.tags));
         }
@@ -661,6 +671,7 @@ export interface TransactionListByMaxTimeRequest {
     readonly matchMode: number;
     readonly mustHavePictures?: boolean;
     readonly withPictures?: boolean;
+    readonly withAccountBalance?: boolean;
 }
 
 export interface TransactionListInMonthByPageRequest {
@@ -675,6 +686,7 @@ export interface TransactionListInMonthByPageRequest {
     readonly matchMode: number;
     readonly mustHavePictures?: boolean;
     readonly withPictures?: boolean;
+    readonly withAccountBalance?: boolean;
 }
 
 export interface TransactionAllListRequest {
@@ -705,6 +717,10 @@ export interface TransactionInfoResponse {
     readonly destinationAccount?: AccountInfoResponse;
     readonly sourceAmount: number;
     readonly destinationAmount: number;
+    // the closing balance of the source account after this transaction, only available when requested
+    readonly sourceAccountBalance?: string;
+    // the closing balance of the destination account after this transaction, only available for transfer transactions when requested
+    readonly destinationAccountBalance?: string;
     readonly hideAmount: boolean;
     readonly tagIds: string[];
     readonly tags?: TransactionTagInfoResponse[];

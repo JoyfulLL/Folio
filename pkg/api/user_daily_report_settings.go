@@ -124,6 +124,10 @@ func (a *UserDailyReportSettingsApi) DailyReportSettingsUpdateHandler(c *core.We
 		response.SendTimeMinutesOfDay = a.CurrentConfig().DailyReportSendTimeMinutesOfDay
 	}
 
+	if response.WebhookUrlSet {
+		response.WebhookUrlMasked = maskUserDailyReportWebhookUrl(c, a.userDailyReportSettings, setting)
+	}
+
 	return response, nil
 }
 
